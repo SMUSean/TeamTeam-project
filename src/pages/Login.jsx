@@ -44,6 +44,7 @@ function Login() {
             <input
               id="identifier"
               type="text"
+              data-cy="identifier"
               autoComplete="username"
               required
               value={identifier}
@@ -65,6 +66,7 @@ function Login() {
               <input
                 id="password"
                 type={showPassword ? "text" : "password"}
+                data-cy="password"
                 autoComplete="current-password"
                 required
                 value={password}
@@ -85,6 +87,7 @@ function Login() {
 
           <button
             type="submit"
+            data-cy="login"
             className="w-full bg-green-700 hover:bg-green-800 text-white font-semibold py-3 rounded-lg transition-colors"
           >
             Log In
