@@ -14,7 +14,7 @@ function Signup() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const status = "user";
+
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -41,26 +41,62 @@ function Signup() {
   const passwordsMismatch = hasConfirmInput && password !== confirmPassword;
 
   // Enforce password complexity and confirmation match before submission
-  const handleSubmit = (e) => {
-    e.preventDefault();
+  const handleSubmit = async (e) => {
+  e.preventDefault();
 
-    if (!allPasswordRulesMet) {
-      setIsError(true);
-      setMessage(
-        "Password must be at least 8 characters and include uppercase/lowercase letters, a number, and a symbol."
-      );
-      return;
-    }
+  if (!allPasswordRulesMet) {
+    setIsError(true);
+    setMessage(
+      "Password must be at least 8 characters and include uppercase/lowercase letters, a number, and a symbol."
+    );
+    return;
+  }
 
-    if (!passwordsMatch) {
+  if (!passwordsMatch) {
+    setIsError(true);
+    setMessage("Passwords do not match.");
+    return;
+  }
+
+  try {
+    const response = await fetch("/api/auth/signup", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        firstName,
+        lastName,
+        email,
+        username,
+        password
+      })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
       setIsError(true);
-      setMessage("Passwords do not match.");
+      setMessage(data.error || "Registration failed.");
       return;
     }
 
     setIsError(false);
-    setMessage("Account registration is not implemented yet.");
-  };
+    setMessage(data.message);
+
+    // Clear the form after successful registration
+    setFirstName("");
+    setLastName("");
+    setEmail("");
+    setusername("");
+    setPassword("");
+    setConfirmPassword("");
+
+  } catch (error) {
+    setIsError(true);
+    setMessage("Unable to connect to the server. Please try again.");
+  }
+};
 
   const inputClass =
     "w-full border border-black/15 dark:border-white/15 rounded-xl px-4 py-3 text-light-text dark:text-dark-text bg-white/80 dark:bg-gray-800/80 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-[#6D3D86]/60 dark:focus:ring-dark-highlight/60 transition-all";
@@ -241,8 +277,8 @@ function Signup() {
                 passwordsMatch
                   ? "text-emerald-700 dark:text-emerald-400 font-medium"
                   : passwordsMismatch
-                  ? "text-red-600 dark:text-red-400 font-medium"
-                  : "text-light-text/65 dark:text-dark-text/65"
+                    ? "text-red-600 dark:text-red-400 font-medium"
+                    : "text-light-text/65 dark:text-dark-text/65"
               }`}
             >
               {passwordsMatch ? (
@@ -295,5 +331,3 @@ function Signup() {
 }
 
 export default Signup;
-
-
