@@ -49,6 +49,7 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const mysql = require('mysql');
+const jose = require('jose');
 
 const app = express();
 const PORT = 5555;
@@ -66,6 +67,9 @@ const con = mysql.createConnection({
   password: DBPASSWORD,
   database: DBNAME
     });
+
+//Create a secret for the jwt
+const jwtSecret = await jose.generateSecret('HS256')
 
 app.use(bodyParser.json());
 app.use(cors());
@@ -319,7 +323,11 @@ app.post('/api/login', (req, res) => {
 
     if(result.password === postPassword){
       //temporary response untill I can figure out something like jose jwt to send more important information
-      return res.status(200).json({Fname:result.Fname, Lname:result.Lname})
+      const jwt = await new jose.EncryptJWT({ 'Fname': result.Fname, 'Lname': result.Lname, 'userType': result.AccountState, 'email':result.Email, 'username':result.Uname, 'UID':result.Uid})
+  .setProtectedHeader({ alg: 'HS256', enc: 'A128CBC-HS256' })
+  .setIssuedAt()
+  .encrypt(jwtSecret);
+      return res.status(200).json({'token':jwt});
     }
     else{
       return res.status(400).json({ error: 'Invalid credientials' });
