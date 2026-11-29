@@ -48,6 +48,7 @@ const nodemailer = require('nodemailer');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const mysql = require('mysql');
 
 const app = express();
 const PORT = 5555;
@@ -57,6 +58,14 @@ const DBHOST = process.env.Host;
 const DBNAME = process.env.DBName;
 const DBPASSWORD = process.env.Password;
 const DBUSERNAME = process.env.Username;
+
+//Mysql connection
+const con = mysql.createConnection({
+  host: DBHOST,
+  user: DBUSERNAME,
+  password: DBPASSWORD,
+  database: DBNAME
+    });
 
 app.use(bodyParser.json());
 app.use(cors());
@@ -250,6 +259,73 @@ const clientBuildPath = path.join(__dirname, 'dist');
 app.use(express.static(clientBuildPath));
 app.get(/.*/, (req, res) => {
   res.sendFile(path.join(clientBuildPath, 'index.html'));
+});
+
+//Creates a new user if there is not already an exitsing one
+app.post('/api/signup', (req, res) => {
+  
+  const { postUsername, postFirstName, postLastName, postEmail, postPassword } = req.body;
+  
+  isValidPassword =  /[A-Z]/.test(postPassword) && /[a-z]/.test(postPassword) && /[^A-Za-z0-9\s]/.test(postPassword) && /[*]{8,}/.test(postPassword);
+  isValidUsername = false;
+  isValidEmail = false;
+
+  con.connect(function(err) {
+    if (err) return res.status(500).json({ error: 'Could not connect to database'});
+  }
+              
+  con.query('SELECT * FROM Users WHERE Uname = '+ mysql.escape(postUsername), function (err, result) {
+    if (err) throw err;
+    if(result.length > 0) return res.status(400).json({ error: 'User with that username already exists' });
+    isValidUsername = true;
+  });
+  
+  con.query('SELECT * FROM Users WHERE Email = ' + mysql.escape(postEmail), function (err, result) {
+    if (err) throw err;
+    if(result.length > 0) return res.status(400).json({ error: 'User with that email already exists' });
+    isValidEmail = true;
+  });
+  
+  if (!isValidPassword) return res.status(400).json({ error: 'Invalid password' });
+
+  insertQuery = 'INSERT INTO Users (Fname, Lname, Email, Uname, AccountState, Password) VALUES ("' + 
+    mysql.escape(postFirstName) + '", "' + 
+    mysql.escape(postLastName) + '", "' + 
+    mysql.escape(postEmail) + '", "' + 
+    mysql.escape(postUsername) + '", "' + 
+    '"User"' + '", "' + 
+    mysql.escape(postPassword) + '")'
+  if (isValidEmail && isValidPassword && isValidUsername) {
+    con.query(insertQuery, function (err, result) {
+      if (err) throw err;
+      if(result.affectedRows == 1) return res.status(200).json({ message: 'User was successfully created' });
+    });
+  }
+});
+
+//Handles log in requests
+app.post('/api/login', (req, res) => {
+  
+  const { postIdentifier, postPassword } = req.body;
+  
+  con.connect(function(err) {
+    if (err) return res.status(500).json({ error: 'Could not connect to database'});
+  }
+              
+  con.query('SELECT * FROM Users WHERE Uname = ' + mysql.escape(postIdentifier) + 'OR Email = ' + mysql.escape(postIdentifier), function (err, result) {
+    if (err) throw err;
+    if(result.length > 1) return res.status(400).json({ error: 'More than one user with that identifier' });
+    if(result.length <1) return res.status(400).json({ error: 'Invalid credientials' });
+
+    if(result.password === postPassword){
+      //temporary response untill I can figure out something like jose jwt to send more important information
+      return res.status(200).json({Fname:result.Fname, Lname:result.Lname})
+    }
+    else{
+      return res.status(400).json({ error: 'Invalid credientials' });
+    }
+  });
+  
 });
 
 // ==== Start Server ====
