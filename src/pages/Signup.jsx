@@ -57,9 +57,23 @@ function Signup() {
       setMessage("Passwords do not match.");
       return;
     }
+    
+    try {
+      const res = await fetch(`/api/signup`, {
+        method: "POST",
+        body: { postUsername:username, postFirstName: firstName, postLastName: lastName, postEmail:email,postPassword:password}
+      });
+
+      const result = await res.json();
+      alert(result.message);
+
+    } catch (error) {
+      alert("An error occurred during sign up.");
+      alert(error.message);
+    }
+  };
 
     setIsError(false);
-    setMessage("Account registration is not implemented yet.");
   };
 
   const inputClass =
