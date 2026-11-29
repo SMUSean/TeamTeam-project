@@ -15,18 +15,20 @@
     "@hello-pangea/dnd": "^18.0.1",
     "@react-google-maps/api": "^2.20.7",
     "axios": "^1.12.2",
+    "bcrypt": "^6.0.0",
     "conc": "^0.0.3",
     "cors": "^2.8.5",
     "create-vite": "^8.0.1",
     "cypress": "^15.21.1",
     "express": "^5.1.0",
     "multer": "^2.0.2",
+    "mysql2": "^3.24.6",
     "nodemailer": "^7.0.6",
+    "pm2": "^7.1.2",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "react-icons": "^5.5.0",
-    "react-router-dom": "^7.9.3",
-    "pm2": "^7.1.2"
+    "react-router-dom": "^7.9.3"
   },
   "devDependencies": {
     "@eslint/js": "^9.36.0",
