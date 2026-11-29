@@ -27,8 +27,7 @@ function Login() {
 
       const result = await res.json();
       alert(result.message);
-      window.sessionStorage.setItem("Fname",result.Fname);
-      window.sessionStorage.setItem("Lname",result.Lname);
+      window.sessionStorage.setItem("token",result.token);
 
     } catch (error) {
       alert("An error occurred during log in.");
