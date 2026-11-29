@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [react(), svgr(), tailwindcss()],
   clearScreen: false,
   server: {
-    host: '0.0.0.0',
+    host: 'ugdev.cs-smu.ca',
         port: 3080,
     // Uncomment if you really use local HTTPS certs:
     // https: {
