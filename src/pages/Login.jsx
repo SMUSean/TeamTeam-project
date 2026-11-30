@@ -18,6 +18,23 @@ function Login() {
 
     // TODO: Replace this with backend authentication.
     // For now, the form only demonstrates the login interface.
+    
+     try {
+      const res = await fetch(`/api/login`, {
+        method: "POST",
+        body: { postIdentifier:identifier, postPassword:password}
+      });
+
+      const result = await res.json();
+      alert(result.message);
+      window.sessionStorage.setItem("token",result.token);
+
+    } catch (error) {
+      alert("An error occurred during log in.");
+      alert(error.message);
+    }
+  };
+    
     setMessage("Login authentication is not implemented yet.");
   };
 
