@@ -81,6 +81,9 @@ async function testDatabaseConnection() {
 
 testDatabaseConnection();
 
+// JWT signing secret (configured in .env)
+const jwtSecret = process.env.JWT_SECRET;
+
 app.use(bodyParser.json());
 app.use(cors());
 
@@ -141,7 +144,7 @@ const transporter = nodemailer.createTransport({
   service: "Gmail",
   auth: {
     user: "saintmargaretsbayarea@gmail.com",
-    pass: "mjxqziowlnnywqwb", // Replace with env variable in production
+    pass: process.env.GMAIL_APP_PASSWORD,
   },
 });
 
@@ -390,6 +393,52 @@ const clientBuildPath = path.join(__dirname, "dist");
 app.use(express.static(clientBuildPath));
 app.get(/.*/, (req, res) => {
   res.sendFile(path.join(clientBuildPath, "index.html"));
+});
+
+// Handles log in requests
+app.post('/api/login', async (req, res) => {
+  const { postIdentifier, postPassword } = req.body || {};
+
+  if (typeof postIdentifier !== 'string' || !postIdentifier.trim() ||
+      typeof postPassword !== 'string' || !postPassword ||
+      Buffer.byteLength(postPassword, 'utf8') > 72) {
+    return res.status(400).json({ error: 'Valid identifier and password are required.' });
+  }
+
+  try {
+    const [result] = await db.execute(
+      'SELECT * FROM Users WHERE Uname = ? OR Email = ?',
+      [postIdentifier.trim(), postIdentifier.trim()]
+    );
+
+    if (result.length !== 1) {
+      return res.status(401).json({ error: 'Invalid credentials.' });
+    }
+
+    const user = result[0];
+    if (await bcrypt.compare(postPassword, user.Password)) {
+      const { SignJWT } = await import('jose');
+      if (!jwtSecret || Buffer.byteLength(jwtSecret, 'utf8') < 32) {
+        throw new Error('JWT_SECRET must contain at least 32 bytes.');
+      }
+      const jwt = await new SignJWT({
+        userType: user.AccountState,
+        username: user.Uname,
+        UID: user.Uid
+      })
+        .setProtectedHeader({ alg: 'HS256' })
+        .setIssuedAt()
+        .setExpirationTime('1h')
+        .sign(new TextEncoder().encode(jwtSecret));
+
+      return res.status(200).json({ message: 'Login successful.', token: jwt });
+    } else {
+      return res.status(401).json({ error: 'Invalid credentials.' });
+    }
+  } catch (error) {
+    console.error('Login failed:', error.message);
+    return res.status(500).json({ error: 'An error occurred during login.' });
+  }
 });
 
 // ==== Start Server ====

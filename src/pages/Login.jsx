@@ -1,6 +1,9 @@
 /**
  * @file Login.jsx
- * @description login page for the Woodland Conservation Site. This component provides a user interface for users to log in with their email/username and password. It includes form validation and a toggle for showing/hiding the password.
+ * @description Login page for the Woodland Conservation Site.
+ * This component allows users to log in with their email/username
+ * and password. It includes form validation, backend authentication
+ * and a toggle for showing/hiding the password.
  * @author Lee Jonah
  */
 
@@ -12,13 +15,48 @@ function Login() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState("");
+  const [isError, setIsError] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setMessage("");
 
-    // TODO: Replace this with backend authentication.
-    // For now, the form only demonstrates the login interface.
-    setMessage("Login authentication is not implemented yet.");
+    try {
+      const res = await fetch("/api/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          postIdentifier: identifier,
+          postPassword: password
+        })
+      });
+
+      const result = await res.json();
+
+      if (!res.ok) {
+        setIsError(true);
+        setMessage(result.error || "Login failed.");
+        return;
+      }
+
+      if (!result.token) {
+        setIsError(true);
+        setMessage("No authentication token received.");
+        return;
+      }
+
+      window.sessionStorage.setItem("token", result.token);
+
+      setIsError(false);
+      setMessage(result.message || "Login successful.");
+      setPassword("");
+
+    } catch (error) {
+      setIsError(true);
+      setMessage("An error occurred during login. Please try again.");
+    }
   };
 
   return (
@@ -97,7 +135,11 @@ function Login() {
         {message && (
           <p
             role="status"
-            className="mt-4 text-center text-sm text-gray-600 dark:text-gray-300"
+            className={`mt-4 text-center text-sm ${
+              isError
+                ? "text-red-600 dark:text-red-400"
+                : "text-green-700 dark:text-green-400"
+            }`}
           >
             {message}
           </p>
