@@ -81,6 +81,9 @@ async function testDatabaseConnection() {
 
 testDatabaseConnection();
 
+//Create a secret for the jwt
+const jwtSecret = await jose.generateSecret('HS256')
+
 app.use(bodyParser.json());
 app.use(cors());
 
@@ -390,6 +393,35 @@ const clientBuildPath = path.join(__dirname, "dist");
 app.use(express.static(clientBuildPath));
 app.get(/.*/, (req, res) => {
   res.sendFile(path.join(clientBuildPath, "index.html"));
+});
+
+//Handles log in requests
+app.post('/api/login', (req, res) => {
+  
+  const { postIdentifier, postPassword } = req.body;
+  
+  con.connect(function(err) {
+    if (err) return res.status(500).json({ error: 'Could not connect to database'});
+  }
+              
+  con.query('SELECT * FROM Users WHERE Uname = ' + mysql.escape(postIdentifier) + 'OR Email = ' + mysql.escape(postIdentifier), function (err, result) {
+    if (err) throw err;
+    if(result.length > 1) return res.status(400).json({ error: 'More than one user with that identifier' });
+    if(result.length <1) return res.status(400).json({ error: 'Invalid credientials' });
+
+    if(result.password === postPassword){
+      //temporary response untill I can figure out something like jose jwt to send more important information
+      const jwt = await new jose.EncryptJWT({ 'Fname': result.Fname, 'Lname': result.Lname, 'userType': result.AccountState, 'email':result.Email, 'username':result.Uname, 'UID':result.Uid})
+  .setProtectedHeader({ alg: 'HS256', enc: 'A128CBC-HS256' })
+  .setIssuedAt()
+  .encrypt(jwtSecret);
+      return res.status(200).json({'token':jwt});
+    }
+    else{
+      return res.status(400).json({ error: 'Invalid credientials' });
+    }
+  });
+  
 });
 
 // ==== Start Server ====
