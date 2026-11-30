@@ -81,8 +81,8 @@ async function testDatabaseConnection() {
 
 testDatabaseConnection();
 
-//Create a secret for the jwt
-const jwtSecret = await jose.generateSecret('HS256')
+// JWT signing secret (configured in .env)
+const jwtSecret = process.env.JWT_SECRET;
 
 app.use(bodyParser.json());
 app.use(cors());
@@ -144,7 +144,7 @@ const transporter = nodemailer.createTransport({
   service: "Gmail",
   auth: {
     user: "saintmargaretsbayarea@gmail.com",
-    pass: "mjxqziowlnnywqwb", // Replace with env variable in production
+    pass: process.env.GMAIL_APP_PASSWORD,
   },
 });
 
@@ -395,33 +395,50 @@ app.get(/.*/, (req, res) => {
   res.sendFile(path.join(clientBuildPath, "index.html"));
 });
 
-//Handles log in requests
-app.post('/api/login', (req, res) => {
-  
-  const { postIdentifier, postPassword } = req.body;
-  
-  con.connect(function(err) {
-    if (err) return res.status(500).json({ error: 'Could not connect to database'});
-  }
-              
-  con.query('SELECT * FROM Users WHERE Uname = ' + mysql.escape(postIdentifier) + 'OR Email = ' + mysql.escape(postIdentifier), function (err, result) {
-    if (err) throw err;
-    if(result.length > 1) return res.status(400).json({ error: 'More than one user with that identifier' });
-    if(result.length <1) return res.status(400).json({ error: 'Invalid credientials' });
+// Handles log in requests
+app.post('/api/login', async (req, res) => {
+  const { postIdentifier, postPassword } = req.body || {};
 
-    if(result.password === postPassword){
-      //temporary response untill I can figure out something like jose jwt to send more important information
-      const jwt = await new jose.EncryptJWT({ 'Fname': result.Fname, 'Lname': result.Lname, 'userType': result.AccountState, 'email':result.Email, 'username':result.Uname, 'UID':result.Uid})
-  .setProtectedHeader({ alg: 'HS256', enc: 'A128CBC-HS256' })
-  .setIssuedAt()
-  .encrypt(jwtSecret);
-      return res.status(200).json({'token':jwt});
+  if (typeof postIdentifier !== 'string' || !postIdentifier.trim() ||
+      typeof postPassword !== 'string' || !postPassword ||
+      Buffer.byteLength(postPassword, 'utf8') > 72) {
+    return res.status(400).json({ error: 'Valid identifier and password are required.' });
+  }
+
+  try {
+    const [result] = await db.execute(
+      'SELECT * FROM Users WHERE Uname = ? OR Email = ?',
+      [postIdentifier.trim(), postIdentifier.trim()]
+    );
+
+    if (result.length !== 1) {
+      return res.status(401).json({ error: 'Invalid credentials.' });
     }
-    else{
-      return res.status(400).json({ error: 'Invalid credientials' });
+
+    const user = result[0];
+    if (await bcrypt.compare(postPassword, user.Password)) {
+      const { SignJWT } = await import('jose');
+      if (!jwtSecret || Buffer.byteLength(jwtSecret, 'utf8') < 32) {
+        throw new Error('JWT_SECRET must contain at least 32 bytes.');
+      }
+      const jwt = await new SignJWT({
+        userType: user.AccountState,
+        username: user.Uname,
+        UID: user.Uid
+      })
+        .setProtectedHeader({ alg: 'HS256' })
+        .setIssuedAt()
+        .setExpirationTime('1h')
+        .sign(new TextEncoder().encode(jwtSecret));
+
+      return res.status(200).json({ message: 'Login successful.', token: jwt });
+    } else {
+      return res.status(401).json({ error: 'Invalid credentials.' });
     }
-  });
-  
+  } catch (error) {
+    console.error('Login failed:', error.message);
+    return res.status(500).json({ error: 'An error occurred during login.' });
+  }
 });
 
 // ==== Start Server ====

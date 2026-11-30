@@ -21,6 +21,7 @@
     "create-vite": "^8.0.1",
     "cypress": "^15.21.1",
     "express": "^5.1.0",
+    "jose": "^6.2.18",
     "multer": "^2.0.2",
     "mysql2": "^3.24.6",
     "nodemailer": "^7.0.6",
