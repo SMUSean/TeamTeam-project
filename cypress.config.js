@@ -84,10 +84,71 @@ export default defineConfig({
             await db.end();
           }
         },
+        
+        // Create a test account for login test
+        async CreateTestAccount({ email, username, password }) {
+          const db = await connectToDatabase();
+
+          try {
+            let [result] = await db.execute(
+              "SELECT * FROM Users WHERE Email = ? OR Uname = ?",
+              [email, username],
+            );
+
+            if (result.length !== 0) {
+              return "Account with that information already exists";
+            }
+
+            let hashedPassword = await bcrypt.hash(password, 12)
+
+            let [result2] = await db.execute(
+              "INSERT INTO Users (Fname, Lname, Email, Uname, AccountState, Password) VALUES (test, test, ?, ?, user, ?)",
+              [email, username, hashedPassword]
+            );
+
+            if(result2.length=1){
+              return true;
+            }
+            else{
+              return false;
+            }
+          } finally {
+            await db.end();
+          }
+        },
+        async DeleteLoginTestAccount( email ) {
+          const db = await connectToDatabase();
+
+          try {
+            let [result] = await db.execute(
+              "SELECT * FROM Users WHERE Email = ?",
+              [email],
+            );
+
+            if (result.length !== 1) {
+              return "No account to delete";
+            }
+
+            let [result2] = await db.execute(
+              "DELETE FROM Users WHERE Email = ?",
+              [email]
+            );
+
+            if(result2.length=1){
+              return true;
+            }
+            else{
+              return false;
+            }
+          } finally {
+            await db.end();
+          }
+        }
       });
 
       return config;
     },
+    
 
     // Base URL for E2E tests
     baseUrl: "http://localhost:3080",
