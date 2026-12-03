@@ -48,6 +48,7 @@ function Login() {
       }
 
       window.sessionStorage.setItem("token", result.token);
+      window.dispatchEvent(new Event("authChanged"));
 
       setIsError(false);
       setMessage(result.message || "Login successful.");
