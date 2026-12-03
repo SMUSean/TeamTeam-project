@@ -17,7 +17,9 @@ import FaunaFloraFunga from "./pages/FaunaFloraFunga";
 import SiteMap from "./pages/SiteMap.jsx";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
+import AdminModeration from "./pages/AdminModeration";
 import { warmAppCache } from "./utils/assetCache";
+import AdminRoute from "./Components/AdminRoute";
 
 // All routed pages kept mounted once visited so switching tabs is instantaneous
 const ROUTE_COMPONENTS = [
@@ -47,7 +49,7 @@ const NAV_ORDER = [
   "/sitemap",
 ];
 
-// Pages pre-mounted during browser idle time (SiteMap excluded until clicked so Maps loads on demand)
+// Pages pre-mounted during browser idle time
 const PREMOUNT_PATHS = [
   "/",
   "/about",
@@ -62,7 +64,9 @@ const PREMOUNT_PATHS = [
 function App() {
   const location = useLocation();
   const currentPath = location.pathname.toLowerCase();
-  const [visitedPaths, setVisitedPaths] = useState(() => new Set([currentPath]));
+  const [visitedPaths, setVisitedPaths] = useState(
+    () => new Set([currentPath]),
+  );
   const prevPathRef = useRef(currentPath);
 
   // Track newly visited routes so they stay cached in the DOM
@@ -79,6 +83,7 @@ function App() {
   const prevPath = prevPathRef.current;
   const oldIdx = NAV_ORDER.indexOf(prevPath);
   const newIdx = NAV_ORDER.indexOf(currentPath);
+
   const direction =
     prevPath !== currentPath && oldIdx !== -1 && newIdx !== -1
       ? newIdx > oldIdx
@@ -93,7 +98,7 @@ function App() {
     }
   }, [currentPath]);
 
-  // Preload static images and pre-mount standard tabs when the main thread is idle
+  // Preload static images and pre-mount standard tabs
   useEffect(() => {
     warmAppCache();
 
@@ -106,7 +111,9 @@ function App() {
     };
 
     if ("requestIdleCallback" in window) {
-      const id = window.requestIdleCallback(preMount, { timeout: 1000 });
+      const id = window.requestIdleCallback(preMount, {
+        timeout: 1000,
+      });
       return () => window.cancelIdleCallback(id);
     } else {
       const timer = window.setTimeout(preMount, 500);
@@ -118,28 +125,42 @@ function App() {
     direction > 0
       ? "tab-enter-right"
       : direction < 0
-      ? "tab-enter-left"
-      : "tab-enter-fade";
+        ? "tab-enter-left"
+        : "tab-enter-fade";
 
   return (
     <div className="flex flex-col min-h-screen font-sans">
       <Navbar />
+
       <main className="grow bg-light-border dark:bg-dark-background overflow-x-clip">
         {ROUTE_COMPONENTS.map(({ path, Component }) => {
           if (!visitedPaths.has(path) && currentPath !== path) return null;
+
           const isActive = currentPath === path;
+
           return (
-            <div key={path} className={isActive ? `block ${enterClass}` : "hidden"}>
+            <div
+              key={path}
+              className={isActive ? `block ${enterClass}` : "hidden"}
+            >
               <Component />
             </div>
           );
         })}
+
+        {/* Administrator page is only mounted when visited */}
+        {currentPath === "/admin/moderation" && (
+          <AdminRoute>
+            <div className={`block ${enterClass}`}>
+              <AdminModeration />
+            </div>
+          </AdminRoute>
+        )}
       </main>
+
       <Footer />
     </div>
   );
 }
 
 export default App;
-
-

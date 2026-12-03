@@ -1,4 +1,5 @@
-﻿/**
+﻿
+/**
  * @file Navbar.jsx
  * @description A React functional component that serves as the navigation
  * bar for the application, including dark mode toggle, navigation links,
@@ -9,7 +10,7 @@
  *
  * @author Raish Raj Joshi, Tania Terence, Freddy Rideout, Lee Jonah, Ashesh Pahari
  */
-import { useRef, useState, useEffect, useCallback } from "react";
+import { useRef, useState, useEffect, useCallback, useMemo } from "react";
 import {
   FaBars,
   FaTimes,
@@ -27,6 +28,7 @@ import {
 } from "react-router-dom";
 import { FaSquareInstagram } from "react-icons/fa6";
 import Weather from "./Weather";
+import { isAdmin, getCurrentUser } from "../utils/auth";
 
 const NAV_ITEMS = [
   { to: "/", label: "Home" },
@@ -44,6 +46,53 @@ export default function Navbar() {
   const [darkMode, setDarkMode] = useState(() => {
     return localStorage.getItem("theme") === "dark";
   });
+
+  // Administrator navigation state
+  const [admin, setAdmin] = useState(() => isAdmin());
+
+  useEffect(() => {
+    let expirationTimer;
+
+    function updateAuth() {
+      window.clearTimeout(expirationTimer);
+
+      const user = getCurrentUser();
+      setAdmin(user?.userType === "admin");
+
+      if (user) {
+        const remainingTime = user.exp * 1000 - Date.now();
+
+        expirationTimer = window.setTimeout(
+          updateAuth,
+          Math.max(0, remainingTime)
+        );
+      }
+    }
+
+    updateAuth();
+
+    window.addEventListener("authChanged", updateAuth);
+    window.addEventListener("focus", updateAuth);
+
+    return () => {
+      window.removeEventListener("authChanged", updateAuth);
+      window.removeEventListener("focus", updateAuth);
+      window.clearTimeout(expirationTimer);
+    };
+  }, []);
+
+  // Include moderation only for administrators
+  const navItems = useMemo(() => {
+    if (admin) {
+      return [
+        ...NAV_ITEMS,
+        { to: "/admin/moderation", label: "Image Moderation" },
+      ];
+    }
+
+    return NAV_ITEMS;
+  }, [admin]);
+
   const navRef = useRef(null);
   const itemRefs = useRef({});
   const [pillStyle, setPillStyle] = useState({
@@ -80,7 +129,7 @@ export default function Navbar() {
 
   const updatePillPosition = useCallback(() => {
     const currentPath = location.pathname.toLowerCase();
-    const matchedItem = NAV_ITEMS.find(
+    const matchedItem = navItems.find(
       (item) => item.to.toLowerCase() === currentPath
     );
     const activeEl = matchedItem ? itemRefs.current[matchedItem.to] : null;
@@ -94,7 +143,7 @@ export default function Navbar() {
     } else {
       setPillStyle((prev) => ({ ...prev, opacity: 0 }));
     }
-  }, [location.pathname]);
+  }, [location.pathname, navItems]);
 
   useEffect(() => {
     updatePillPosition();
@@ -168,7 +217,7 @@ export default function Navbar() {
             className="hidden lg:block absolute left-0 top-1/2 h-10 rounded-lg bg-[#6D3D86] dark:bg-dark-highlight shadow-md pointer-events-none will-change-[transform,width] transition-[transform,width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
           />
 
-          {NAV_ITEMS.map(({ to, label }) => {
+          {navItems.map(({ to, label }) => {
             const isActive =
               location.pathname.toLowerCase() === to.toLowerCase();
             return (
@@ -292,5 +341,3 @@ function Footer() {
 }
 
 export { Footer, Navbar };
-
-
