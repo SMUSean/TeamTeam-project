@@ -1,94 +1,141 @@
-﻿/**
- * ============================================================
- *  Gallery Page ΓÇô Saint MargaretΓÇÖs Bay Area Web Application
- *  ------------------------------------------------------------
- *  Description:
- *  This React component serves as the main gallery page for the
- *  Saint MargaretΓÇÖs Bay Area website. It integrates three key
- *  functionalities:
+﻿
+/**
+ * @file Gallery.jsx
+ * @description Displays approved public gallery images and
+ * allows authenticated users to submit images for approval.
  *
- *   1. Fetch and render verified (approved) public images.
- *   2. Manage client-side image uploads, previews, and submissions.
- *   3. Render an animated parallax background composed of verified images.
- *
- *  Key Features:
- *   - Dynamically fetches verified gallery images from the backend.
- *   - Implements a parallax scrolling effect with random approved images.
- *   - Provides drag-and-drop reordering and live previews for uploads.
- *   - Enforces a 100MB total upload limit with client-side validation.
- *   - Supports dark mode detection via <html> class mutation observation.
- *   - Interacts with backend upload endpoints (`/api/gallery/uploads`).
- *
- *  Component Structure:
- *   - VerifiedGallery: Displays approved public images.
- *   - UploadSection: Handles local uploads, previews, and submission.
- *   - Parallax background: Uses random verified images for layered depth.
- *
- *  State Overview:
- *   - verifiedImages: Array of URLs fetched from the backend.
- *   - images: Array of File + preview objects awaiting upload.
- *   - totalSize: Total size of all selected images (max 100MB).
- *   - parallaxOffset: Scroll-driven Y offset for background animation.
- *   - parallaxImages: Subset of verified images used for layered background.
- *   - isDarkMode: Tracks current dark/light mode for dynamic UI updates.
- *
- *  Dependencies:
- *   - React, useEffect, useState, useRef
- *   - VerifiedGallery and UploadSection components
- *   - Background asset (lake.jpg)
- *   - CSS: ./Gallery.css
- * 
- *  Deprecated Features:
- *   - Parralax effect. Removed due to time constraints but could be done by a future group.
- *
- *  Authors:
- *   @author Aaron Jayawardana, Ashesh Pahari
- *   @author Samson Mate (A00476626), Ashesh Pahari
- *   @author Jaden Eisenhauer, Ashesh Pahari
- *
- *  Last Updated: October 2025
- * ============================================================
+ * @author Aaron Jayawardana, Ashesh Pahari
+ * @author Samson Mate, Jaden Eisenhauer, Lee Jonah
  */
-import React, { useEffect, useState } from "react";
+
+import React, { useEffect, useState, useRef } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { FaLock, FaUser } from "react-icons/fa";
 import "./Gallery.css";
 import VerifiedGallery from "../Components/VerifiedGallery";
 import UploadSection from "../Components/UploadSection";
+import { getCurrentUser } from "../utils/auth";
 import {
   getCachedGalleryImages,
   fetchAndCacheGalleryImages,
 } from "../utils/assetCache";
 
-const MAX_STORAGE = 100 * 1024 * 1024; // 100 MB upload cap
+const MAX_STORAGE = 100 * 1024 * 1024;
 
 function Gallery() {
-  // Initialize immediately from cached gallery list if already pre-fetched
+  const location = useLocation();
+
   const [verifiedImages, setVerifiedImages] = useState(
-    () => getCachedGalleryImages() || []
+    () => getCachedGalleryImages() || [],
   );
+
   const [images, setImages] = useState([]);
   const [totalSize, setTotalSize] = useState(0);
 
-  // Refresh verified images from backend and update cache
+  const [currentUser, setCurrentUser] = useState(
+    () => getCurrentUser(),
+  );
+
+  const currentUserRef = useRef(currentUser);
+  const imagesRef = useRef(images);
+
+  // Track staged images for cleanup.
   useEffect(() => {
-    let active = true;
-    fetchAndCacheGalleryImages()
-      .then((imgs) => {
-        if (active && imgs.length > 0) {
-          setVerifiedImages(imgs);
-        }
-      })
-      .catch((err) => console.error("Failed to fetch verified images:", err));
+    imagesRef.current = images;
+  }, [images]);
+
+  // Monitor authentication changes and session expiration.
+  useEffect(() => {
+    let expirationTimer;
+
+    function updateAuth() {
+      window.clearTimeout(expirationTimer);
+
+      const user = getCurrentUser();
+
+      if (currentUserRef.current?.UID !== user?.UID) {
+        imagesRef.current.forEach((img) => {
+          URL.revokeObjectURL(img.data);
+        });
+
+        imagesRef.current = [];
+        setImages([]);
+        setTotalSize(0);
+      }
+
+      currentUserRef.current = user;
+      setCurrentUser(user);
+
+      if (user) {
+        const remainingTime = user.exp * 1000 - Date.now();
+
+        expirationTimer = window.setTimeout(
+          updateAuth,
+          Math.max(0, remainingTime),
+        );
+      }
+    }
+
+    updateAuth();
+
+    window.addEventListener("authChanged", updateAuth);
+    window.addEventListener("focus", updateAuth);
+
     return () => {
-      active = false;
+      window.removeEventListener("authChanged", updateAuth);
+      window.removeEventListener("focus", updateAuth);
+      window.clearTimeout(expirationTimer);
     };
   }, []);
 
-  // Stage newly selected image files while enforcing the 100 MB limit
+  // Reclaim preview URLs when the component unmounts.
+  useEffect(() => {
+    return () => {
+      imagesRef.current.forEach((img) => {
+        URL.revokeObjectURL(img.data);
+      });
+    };
+  }, []);
+
+  // Refresh approved images whenever the gallery is visited.
+  useEffect(() => {
+    if (location.pathname.toLowerCase() !== "/gallery") {
+      return;
+    }
+
+    let active = true;
+
+    fetchAndCacheGalleryImages()
+      .then((imgs) => {
+        if (active) {
+          setVerifiedImages(imgs);
+        }
+      })
+      .catch((err) =>
+        console.error("Failed to fetch verified images:", err),
+      );
+
+    return () => {
+      active = false;
+    };
+  }, [location.pathname]);
+
+  // Stage selected image files.
   const handleFileChange = (event) => {
+    if (!getCurrentUser()) {
+      alert("You must be signed in to upload images.");
+      return;
+    }
+
     const files = Array.from(event.target.files || []);
+
     if (!files.length) return;
 
-    const addedSize = files.reduce((s, f) => s + f.size, 0);
+    const addedSize = files.reduce(
+      (sum, file) => sum + file.size,
+      0,
+    );
+
     if (totalSize + addedSize > MAX_STORAGE) {
       alert("Cannot upload: storage limit exceeded (100 MB max)");
       return;
@@ -102,56 +149,100 @@ function Gallery() {
 
     setImages((prev) => [...prev, ...newItems]);
     setTotalSize((prev) => prev + addedSize);
+
     event.target.value = "";
   };
 
-  // Remove a staged upload preview and reclaim its size quota
+  // Remove a staged image.
   const removeImage = (index) => {
-    setTotalSize((prev) => prev - images[index].size);
+    const image = images[index];
+
+    if (!image) return;
+
+    URL.revokeObjectURL(image.data);
+
+    setTotalSize((prev) => prev - image.size);
     setImages((prev) => prev.filter((_, i) => i !== index));
   };
 
-  // Upload staged images as multipart FormData to /api/gallery/uploads
+  // Submit staged images to the backend.
   const handleSubmit = async () => {
+    if (!getCurrentUser()) {
+      alert("You must be signed in to upload images.");
+      return;
+    }
+
     if (images.length === 0) {
       alert("No images to submit!");
       return;
     }
 
     if (totalSize > MAX_STORAGE) {
-      alert("Total images exceed storage limit (100 MB). Remove some images.");
+      alert(
+        "Total images exceed storage limit (100 MB). Remove some images.",
+      );
       return;
     }
 
     try {
       const formData = new FormData();
+
       images.forEach((img, idx) => {
-        formData.append("images", img.file, img.file.name || `upload-${idx}`);
+        formData.append(
+          "images",
+          img.file,
+          img.file.name || `upload-${idx}`,
+        );
       });
 
-      const res = await fetch(`/api/gallery/uploads`, {
+      const res = await fetch("/api/gallery/uploads", {
         method: "POST",
+        headers: {
+          Authorization: `Bearer ${sessionStorage.getItem("token")}`,
+        },
         body: formData,
       });
 
       const result = await res.json();
-      alert(result.message);
+
+      if (!res.ok) {
+        alert(result.message || result.error || "Image upload failed.");
+        return;
+      }
+
+      alert(result.message || "Images submitted successfully.");
+
+      // Do not clear another user's staged uploads.
+      if (currentUserRef.current?.UID === currentUser?.UID) {
+        setImages((previous) =>
+          previous.filter((img) => !images.includes(img)),
+        );
+
+        setTotalSize((previous) =>
+          Math.max(0, previous - totalSize),
+        );
+      }
 
       images.forEach((img) => URL.revokeObjectURL(img.data));
-      setImages([]);
-      setTotalSize(0);
     } catch (error) {
       console.error("Upload error:", error);
       alert("An error occurred during submission.");
     }
   };
 
-  // Reorder staged preview cards after drag-and-drop
+  // Reorder staged images.
   const onDragEnd = (result) => {
     if (!result.destination) return;
+
     const reordered = Array.from(images);
-    const [removed] = reordered.splice(result.source.index, 1);
+
+    const [removed] = reordered.splice(
+      result.source.index,
+      1,
+    );
+
     reordered.splice(result.destination.index, 0, removed);
+
     setImages(reordered);
   };
 
@@ -159,18 +250,76 @@ function Gallery() {
     <div className="Gallery relative min-h-screen text-center pt-10 pb-16 text-light-text dark:text-dark-text">
       <VerifiedGallery images={verifiedImages} />
 
-      <UploadSection
-        totalSize={totalSize}
-        images={images}
-        onChangeFiles={handleFileChange}
-        onSubmit={handleSubmit}
-        onRemove={removeImage}
-        onDragEnd={onDragEnd}
-      />
+      {currentUser ? (
+        <>
+          {/* Authenticated upload information */}
+          <div
+            data-cy="authenticated-upload"
+            className="max-w-xl mx-auto mt-12 px-6 py-4 rounded-xl bg-light-background dark:bg-[var(--mainColor-dark)] shadow-md"
+          >
+            <div className="flex items-center justify-center gap-2">
+              <FaUser size={16} />
+
+              <p>
+                Signed in as{" "}
+                <span className="font-semibold">
+                  {currentUser.username}
+                </span>
+              </p>
+            </div>
+
+            <p className="text-sm mt-2 opacity-80">
+              Submitted images require administrator approval before appearing
+              in the public gallery.
+            </p>
+          </div>
+
+          <UploadSection
+            totalSize={totalSize}
+            images={images}
+            onChangeFiles={handleFileChange}
+            onSubmit={handleSubmit}
+            onRemove={removeImage}
+            onDragEnd={onDragEnd}
+          />
+        </>
+      ) : (
+        <section
+          data-cy="upload-login-required"
+          className="max-w-xl mx-auto mt-12 px-8 py-10 rounded-2xl shadow-xl bg-light-background dark:bg-[var(--mainColor-dark)]"
+        >
+          <FaLock size={32} className="mx-auto mb-4 opacity-80" />
+
+          <h2 className="text-3xl font-semibold mb-4">
+            Upload Images
+          </h2>
+
+          <h3 className="text-xl font-semibold mb-3">
+            Sign in to submit images
+          </h3>
+
+          <p className="mb-6">
+            You must be signed in to upload images to the Woodland Conservation
+            gallery.
+          </p>
+
+          <Link
+            to="/login"
+            className="inline-block bg-[#6D3D86] hover:bg-[#58306d] text-white font-semibold px-8 py-3 rounded-lg transition-colors"
+          >
+            Log In
+          </Link>
+
+          <p className="mt-4 text-sm">
+            Don't have an account?{" "}
+            <Link to="/signup" className="font-semibold underline">
+              Sign Up
+            </Link>
+          </p>
+        </section>
+      )}
     </div>
   );
 }
 
 export default Gallery;
-
-

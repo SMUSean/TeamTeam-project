@@ -1,63 +1,222 @@
+
 /**
  * @file AdminModeration.jsx
- * @description Admin page for moderating user-submitted images. This component allows admins to review and approve or reject images.
+ * @description Admin page for moderating user-submitted images.
+ * Allows administrators to review, approve and reject pending images.
  * @author Lee Jonah
  */
 
+import { useState, useEffect, useRef } from "react";
 
-import { useState, useEffect } from "react";
-import fernImage from "../assets/fern.png";
-import heronImage from "../assets/heron.jpg";
-import lakeImage from "../assets/lake.jpg";
+// Send an authenticated request to the backend
+async function adminFetch(url, options = {}) {
+  const token = sessionStorage.getItem("token");
 
-const mockImages = [
-  {
-    id: 1,
-    imageUrl: fernImage,
-    username: "WoodlandUser",
-    uploadDate: "2026-12-01",
-  },
-  {
-    id: 2,
-    imageUrl: heronImage,
-    username: "NatureLover",
-    uploadDate: "2026-12-02",
-  },
-  {
-    id: 3,
-    imageUrl: lakeImage,
-    username: "ForestWalker",
-    uploadDate: "2026-12-03",
-  },
-];
+  if (!token) {
+    throw new Error("Authentication required.");
+  }
+
+  const response = await fetch(url, {
+    ...options,
+    cache: "no-store",
+    headers: {
+      ...options.headers,
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+
+    throw new Error(
+      result.error || `Request failed (${response.status}).`
+    );
+  }
+
+  return response;
+}
 
 export default function AdminModeration() {
-  const [pendingImages, setPendingImages] = useState(mockImages);
+  const [pendingImages, setPendingImages] = useState([]);
   const [selectedImage, setSelectedImage] = useState(null);
   const [imageToReject, setImageToReject] = useState(null);
+
   const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [processingId, setProcessingId] = useState(null);
+  const [unavailableCount, setUnavailableCount] = useState(0);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+
+  const processingRef = useRef(false);
+  const objectUrlsRef = useRef(new Set());
+  const mountedRef = useRef(false);
+
+  // Track component lifetime and release image URLs on unmount
+  useEffect(() => {
+    mountedRef.current = true;
+
+    return () => {
+      mountedRef.current = false;
+
+      objectUrlsRef.current.forEach((url) => {
+        URL.revokeObjectURL(url);
+      });
+
+      objectUrlsRef.current.clear();
+    };
+  }, []);
+
+  // Retrieve pending images and their protected previews
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+
+    async function loadPendingImages() {
+      setLoading(true);
+      setError("");
+      setPendingImages([]);
+      setUnavailableCount(0);
+      setSelectedImage(null);
+      setImageToReject(null);
+
+      objectUrlsRef.current.forEach((url) => {
+        URL.revokeObjectURL(url);
+      });
+
+      objectUrlsRef.current.clear();
+
+      try {
+        const response = await adminFetch(
+          "/api/admin/images/pending",
+          { signal: controller.signal }
+        );
+
+        const result = await response.json();
+
+        const images = await Promise.all(
+          result.images.map(async (image) => {
+            try {
+              const previewResponse = await adminFetch(
+                image.imageUrl,
+                { signal: controller.signal }
+              );
+
+              const blob = await previewResponse.blob();
+
+              if (!active) return null;
+
+              const objectUrl = URL.createObjectURL(blob);
+
+              objectUrlsRef.current.add(objectUrl);
+
+              return {
+                ...image,
+                imageUrl: objectUrl,
+              };
+            } catch {
+              if (!active) return null;
+
+              return {
+                ...image,
+                imageUrl: null,
+              };
+            }
+          })
+        );
+
+        if (!active) return;
+
+        setPendingImages(images.filter(Boolean));
+        setUnavailableCount(result.unavailableCount || 0);
+      } catch (err) {
+        if (active) {
+          setError(err.message);
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadPendingImages();
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [refreshVersion]);
+
+  // Approve or reject an image through the backend
+  async function handleModeration(id, action) {
+    if (processingRef.current) return;
+
+    processingRef.current = true;
+
+    setProcessingId(id);
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await adminFetch(
+        `/api/admin/images/${id}/${action}`,
+        { method: "POST" }
+      );
+
+      const result = await response.json();
+
+      if (!mountedRef.current) return;
+
+      const reviewedImage = pendingImages.find(
+        (image) => image.id === id
+      );
+
+      if (reviewedImage?.imageUrl) {
+        URL.revokeObjectURL(reviewedImage.imageUrl);
+
+        objectUrlsRef.current.delete(
+          reviewedImage.imageUrl
+        );
+      }
+
+      setPendingImages((previous) =>
+        previous.filter((image) => image.id !== id)
+      );
+
+      setSelectedImage(null);
+      setImageToReject(null);
+
+      setMessage(result.message);
+    } catch (err) {
+      if (mountedRef.current) {
+        setError(err.message);
+        setImageToReject(null);
+      }
+    } finally {
+      processingRef.current = false;
+
+      if (mountedRef.current) {
+        setProcessingId(null);
+      }
+    }
+  }
 
   function handleApprove(id) {
-    setPendingImages((previous) =>
-      previous.filter((image) => image.id !== id)
-    );
-
-    setMessage("Image approved successfully.");
+    handleModeration(id, "approve");
   }
 
   function handleReject(id) {
-    setPendingImages((previous) =>
-      previous.filter((image) => image.id !== id)
-    );
-
-    setImageToReject(null);
-    setMessage("Image rejected successfully.");
+    handleModeration(id, "reject");
   }
 
   // Close dialogs when Escape is pressed
   useEffect(() => {
     function handleKeyDown(event) {
-      if (event.key === "Escape") {
+      if (
+        event.key === "Escape" &&
+        !processingRef.current
+      ) {
         setSelectedImage(null);
         setImageToReject(null);
       }
@@ -70,7 +229,7 @@ export default function AdminModeration() {
     };
   }, []);
 
-  // Automatically clear feedback messages
+  // Automatically clear success messages
   useEffect(() => {
     if (!message) return;
 
@@ -92,11 +251,7 @@ export default function AdminModeration() {
         them to the gallery.
       </p>
 
-      <p className="text-sm mb-6 opacity-70">
-        Development preview — moderation actions are simulated.
-      </p>
-
-      {/* Feedback message */}
+      {/* Success message */}
       {message && (
         <div
           role="status"
@@ -106,18 +261,69 @@ export default function AdminModeration() {
         </div>
       )}
 
-      <h2 className="text-xl font-semibold mb-4">
-        Pending Images ({pendingImages.length})
-      </h2>
+      {/* Error message */}
+      {error && (
+        <div
+          role="alert"
+          className="mb-6 p-4 rounded-lg bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-100"
+        >
+          {error}
+        </div>
+      )}
 
-      {/* Pending images */}
-      {pendingImages.length === 0 ? (
+      {/* Warning for images unavailable on this server */}
+      {unavailableCount > 0 && (
+        <div
+          role="status"
+          className="mb-6 p-4 rounded-lg bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-100"
+        >
+          {unavailableCount} pending image(s) are unavailable
+          on this server and cannot currently be reviewed.
+        </div>
+      )}
+
+      {/* Pending image heading and refresh button */}
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
+        <h2 className="text-xl font-semibold">
+          Pending Images ({pendingImages.length})
+        </h2>
+
+        <button
+          type="button"
+          data-cy="refresh-pending-images"
+          disabled={loading || processingId !== null}
+          onClick={() =>
+            setRefreshVersion((previous) => previous + 1)
+          }
+          className="border rounded-md px-4 py-2 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          Refresh
+        </button>
+      </div>
+
+      {/* Loading state */}
+      {loading ? (
+        <div
+          role="status"
+          className="border rounded-lg p-10 text-center bg-light-background dark:bg-dark-background"
+        >
+          Loading pending images...
+        </div>
+      ) : pendingImages.length === 0 ? (
         <div className="border rounded-lg p-10 text-center bg-light-background dark:bg-dark-background">
           <h3 className="text-lg font-semibold mb-2">
-            No pending images
+            {error
+              ? "Unable to display pending images"
+              : "No pending images"}
           </h3>
 
-          <p>All submitted images have been reviewed.</p>
+          <p>
+            {error
+              ? "Use the Refresh button to try again."
+              : unavailableCount > 0
+                ? "There are no pending images available for review on this server."
+                : "All submitted images have been reviewed."}
+          </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -128,22 +334,31 @@ export default function AdminModeration() {
               className="border border-light-border dark:border-dark-border rounded-lg overflow-hidden shadow-md bg-light-background dark:bg-dark-background"
             >
               {/* Clickable image preview */}
-              <button
-                type="button"
-                onClick={() => setSelectedImage(image)}
-                aria-label={`Preview image submitted by ${image.username}`}
-                className="block w-full overflow-hidden cursor-pointer"
-              >
-                <img
-                  src={image.imageUrl}
-                  alt={`Submission by ${image.username}`}
-                  className="w-full h-56 object-cover hover:scale-105 transition-transform duration-300"
-                />
-              </button>
+              {image.imageUrl ? (
+                <button
+                  type="button"
+                  onClick={() => setSelectedImage(image)}
+                  disabled={processingId !== null}
+                  aria-label={`Preview image submitted by ${image.username}`}
+                  className="block w-full overflow-hidden cursor-pointer"
+                >
+                  <img
+                    src={image.imageUrl}
+                    alt={`Submission by ${image.username}`}
+                    className="w-full h-56 object-cover hover:scale-105 transition-transform duration-300"
+                  />
+                </button>
+              ) : (
+                <div className="w-full h-56 flex items-center justify-center bg-black/10 dark:bg-white/10">
+                  <p>Image preview unavailable</p>
+                </div>
+              )}
 
               <div className="p-4">
                 <p className="text-xs opacity-70 mb-3">
-                  Click image to enlarge
+                  {image.imageUrl
+                    ? "Click image to enlarge"
+                    : "Refresh to retry loading the image"}
                 </p>
 
                 <p className="font-semibold">
@@ -151,24 +366,35 @@ export default function AdminModeration() {
                 </p>
 
                 <p className="text-sm mt-1 opacity-80">
-                  Submitted: {image.uploadDate}
+                  Submitted:{" "}
+                  {new Date(
+                    image.uploadDate
+                  ).toLocaleDateString()}
                 </p>
 
                 <div className="flex gap-3 mt-5">
                   <button
                     type="button"
                     data-cy="approve-image"
+                    disabled={
+                      processingId !== null || !image.imageUrl
+                    }
                     onClick={() => handleApprove(image.id)}
-                    className="flex-1 bg-green-700 hover:bg-green-800 text-white rounded-md px-4 py-2 cursor-pointer transition-colors"
+                    className="flex-1 bg-green-700 hover:bg-green-800 text-white rounded-md px-4 py-2 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    Approve
+                    {processingId === image.id && !imageToReject
+                      ? "Processing..."
+                      : "Approve"}
                   </button>
 
                   <button
                     type="button"
                     data-cy="reject-image"
+                    disabled={
+                      processingId !== null || !image.imageUrl
+                    }
                     onClick={() => setImageToReject(image)}
-                    className="flex-1 bg-red-700 hover:bg-red-800 text-white rounded-md px-4 py-2 cursor-pointer transition-colors"
+                    className="flex-1 bg-red-700 hover:bg-red-800 text-white rounded-md px-4 py-2 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Reject
                   </button>
@@ -221,7 +447,11 @@ export default function AdminModeration() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="reject-dialog-title"
-          onClick={() => setImageToReject(null)}
+          onClick={() => {
+            if (!processingRef.current) {
+              setImageToReject(null);
+            }
+          }}
           className="fixed inset-0 z-[10000] bg-black/70 flex items-center justify-center p-6"
         >
           <div
@@ -245,8 +475,9 @@ export default function AdminModeration() {
                 type="button"
                 autoFocus
                 data-cy="cancel-rejection"
+                disabled={processingId !== null}
                 onClick={() => setImageToReject(null)}
-                className="border rounded-md px-4 py-2 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                className="border rounded-md px-4 py-2 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -254,10 +485,13 @@ export default function AdminModeration() {
               <button
                 type="button"
                 data-cy="confirm-rejection"
+                disabled={processingId !== null}
                 onClick={() => handleReject(imageToReject.id)}
-                className="bg-red-700 hover:bg-red-800 text-white rounded-md px-4 py-2 cursor-pointer"
+                className="bg-red-700 hover:bg-red-800 text-white rounded-md px-4 py-2 cursor-pointer disabled:opacity-50"
               >
-                Confirm Rejection
+                {processingId !== null
+                  ? "Processing..."
+                  : "Confirm Rejection"}
               </button>
             </div>
           </div>

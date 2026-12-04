@@ -6,6 +6,9 @@ import tailwindcss from "@tailwindcss/vite";
 import mysql from "mysql2/promise";
 import bcrypt from "bcrypt";
 import { loadEnvFile } from "node:process";
+import { randomUUID } from "node:crypto";
+import { SignJWT } from "jose";
+import fs from "node:fs/promises";
 
 export default defineConfig({
   // ============================================================
@@ -13,7 +16,10 @@ export default defineConfig({
   // ============================================================
   e2e: {
     setupNodeEvents(on, config) {
-      // Establish a database connection when required
+      // Track temporary image integration test accounts.
+      const imageTestAccounts = new Map();
+
+      // Establish a database connection when required.
       async function connectToDatabase() {
         loadEnvFile(path.resolve(process.cwd(), ".env"));
 
@@ -26,9 +32,12 @@ export default defineConfig({
         });
       }
 
-      // Database tasks for signup integration testing
+      // Database tasks for integration testing.
       on("task", {
-        // Verify that the account was stored correctly
+        // ======================================================
+        // SIGNUP INTEGRATION TASKS
+        // ======================================================
+
         async verifyTestAccount({ email, username, password }) {
           const db = await connectToDatabase();
 
@@ -58,10 +67,9 @@ export default defineConfig({
           }
         },
 
-        // Delete the account created by the integration test
         async deleteTestAccount({ email, username }) {
-          // Prevent accidental deletion of non-test accounts
           const testUsernamePattern = /^CypressIT_\d+_[a-z0-9]{1,6}$/;
+
           const testEmailPattern = /^CypressIT_\d+_[a-z0-9]{1,6}@example\.com$/;
 
           if (
@@ -84,15 +92,256 @@ export default defineConfig({
             await db.end();
           }
         },
+
+        // ======================================================
+        // IMAGE INTEGRATION TASKS
+        // ======================================================
+
+        async createImageTestAccount({ userType }) {
+          if (!["user", "admin"].includes(userType)) {
+            throw new Error("Invalid test account role.");
+          }
+
+          const suffix = randomUUID().replace(/-/g, "").slice(0, 12);
+
+          const username = `CypressImageIT_${suffix}`;
+          const email = `${username}@example.com`;
+          const password = `Test!Aa1${randomUUID()}`;
+
+          const passwordHash = await bcrypt.hash(password, 12);
+
+          const db = await connectToDatabase();
+
+          try {
+            const [result] = await db.execute(
+              `INSERT INTO Users
+                (Fname, Lname, Email, Uname, AccountState, Password)
+               VALUES (?, ?, ?, ?, ?, ?)`,
+              ["Cypress", "ImageTest", email, username, userType, passwordHash],
+            );
+
+            const account = {
+              uid: result.insertId,
+              username,
+              email,
+              password,
+              userType,
+            };
+
+            imageTestAccounts.set(account.uid, account);
+
+            return account;
+          } finally {
+            await db.end();
+          }
+        },
+
+        async deleteImageTestAccount({ uid }) {
+          const account = imageTestAccounts.get(uid);
+
+          if (!account) {
+            throw new Error(
+              "Refusing to delete an account not created by this test run.",
+            );
+          }
+
+          const db = await connectToDatabase();
+
+          try {
+            // Do not delete accounts that still own image records.
+            const [images] = await db.execute(
+              "SELECT COUNT(*) AS imageCount FROM Images WHERE Uid = ?",
+              [uid],
+            );
+
+            if (Number(images[0].imageCount) !== 0) {
+              throw new Error(
+                "Cannot delete test account while image records remain.",
+              );
+            }
+
+            const [result] = await db.execute(
+              `DELETE FROM Users
+               WHERE Uid = ? AND Uname = ? AND Email = ?`,
+              [account.uid, account.username, account.email],
+            );
+
+            if (result.affectedRows === 1) {
+              imageTestAccounts.delete(uid);
+            }
+
+            return result.affectedRows;
+          } finally {
+            await db.end();
+          }
+        },
+
+        async createExpiredImageTestToken({ uid }) {
+          const account = imageTestAccounts.get(uid);
+
+          if (!account) {
+            throw new Error("Cannot create a token for an untracked account.");
+          }
+
+          loadEnvFile(path.resolve(process.cwd(), ".env"));
+
+          const secret = process.env.JWT_SECRET;
+
+          if (!secret || Buffer.byteLength(secret, "utf8") < 32) {
+            throw new Error("JWT_SECRET is missing or too short.");
+          }
+
+          const now = Math.floor(Date.now() / 1000);
+
+          return new SignJWT({
+            UID: account.uid,
+            username: account.username,
+            userType: account.userType,
+          })
+            .setProtectedHeader({ alg: "HS256" })
+            .setIssuedAt(now - 7200)
+            .setExpirationTime(now - 3600)
+            .sign(new TextEncoder().encode(secret));
+        },
+
+        async getImageTestRecords({ uid }) {
+          if (!imageTestAccounts.has(uid)) {
+            throw new Error("Account is not tracked by this test run.");
+          }
+
+          const db = await connectToDatabase();
+
+          try {
+            const [rows] = await db.execute(
+              `SELECT Iid AS id,
+              Uid AS uid,
+              Status AS status,
+              Filename AS filename
+       FROM Images
+       WHERE Uid = ?
+       ORDER BY Iid`,
+              [uid],
+            );
+
+            return rows;
+          } finally {
+            await db.end();
+          }
+        },
+
+        async getImageTestFileState({ uid, filename }) {
+          if (!imageTestAccounts.has(uid)) {
+            throw new Error("Account is not tracked by this test run.");
+          }
+
+          const filenamePattern =
+            /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.png$/i;
+
+          if (!filenamePattern.test(filename)) {
+            throw new Error("Unexpected test image filename.");
+          }
+
+          const db = await connectToDatabase();
+
+          try {
+            const [rows] = await db.execute(
+              "SELECT Iid FROM Images WHERE Uid = ? AND Filename = ?",
+              [uid, filename],
+            );
+
+            if (rows.length !== 1) {
+              throw new Error("Image ownership could not be verified.");
+            }
+
+            async function fileExists(directory) {
+              try {
+                const stats = await fs.lstat(
+                  path.resolve(process.cwd(), "gallery", directory, filename),
+                );
+
+                return stats.isFile();
+              } catch (error) {
+                if (error.code === "ENOENT") {
+                  return false;
+                }
+
+                throw error;
+              }
+            }
+
+            return {
+              approved: await fileExists("approved"),
+              unapproved: await fileExists("unapproved"),
+            };
+          } finally {
+            await db.end();
+          }
+        },
+
+        async cleanupImageTestRecords({ uid }) {
+          if (!imageTestAccounts.has(uid)) {
+            throw new Error("Refusing to clean up an untracked account.");
+          }
+
+          const filenamePattern =
+            /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.png$/i;
+
+          const db = await connectToDatabase();
+
+          try {
+            const [rows] = await db.execute(
+              "SELECT Iid, Filename FROM Images WHERE Uid = ?",
+              [uid],
+            );
+
+            // Validate every filename before deleting anything.
+            for (const row of rows) {
+              if (!filenamePattern.test(row.Filename || "")) {
+                throw new Error("Unexpected filename. Cleanup stopped.");
+              }
+            }
+
+            let deletedCount = 0;
+
+            for (const row of rows) {
+              for (const directory of ["approved", "unapproved"]) {
+                const filePath = path.resolve(
+                  process.cwd(),
+                  "gallery",
+                  directory,
+                  row.Filename,
+                );
+
+                try {
+                  await fs.unlink(filePath);
+                } catch (error) {
+                  if (error.code !== "ENOENT") {
+                    throw error;
+                  }
+                }
+              }
+
+              const [result] = await db.execute(
+                `DELETE FROM Images
+         WHERE Iid = ? AND Uid = ? AND Filename = ?`,
+                [row.Iid, uid, row.Filename],
+              );
+
+              deletedCount += result.affectedRows;
+            }
+
+            return deletedCount;
+          } finally {
+            await db.end();
+          }
+        },
       });
 
       return config;
     },
 
-    // Base URL for E2E tests
     baseUrl: "http://localhost:3080",
 
-    // Support file for E2E tests
     supportFile: "cypress/support/e2e.js",
   },
 
@@ -104,7 +353,6 @@ export default defineConfig({
       framework: "react",
       bundler: "vite",
 
-      // Configure Vite inline
       viteConfig: {
         plugins: [react(), svgr(), tailwindcss()],
         resolve: {
@@ -115,14 +363,12 @@ export default defineConfig({
       },
     },
 
-    // Support file for component tests
     supportFile: "cypress/support/component.js",
 
-    // Spec pattern for component tests
     specPattern: "cypress/component/**/*.cy.{js,jsx,ts,tsx}",
 
     setupNodeEvents(on, config) {
-      // Component test setup can be added here if needed
+      // Component test setup can be added here if needed.
     },
   },
 });

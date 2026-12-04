@@ -36,8 +36,9 @@
  *  Authors:
  *   @author Mohammad Zaid Khan
  *   @author Samson Mate (A00476626)
+ *   @author Lee Jonah
  *
- *  Last Updated: October 2025
+ *  Last Updated: Dec 2026
  * ============================================================
  */
 
@@ -48,6 +49,7 @@ const nodemailer = require("nodemailer");
 const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
+const { randomUUID } = require("node:crypto");
 
 const app = express();
 const PORT = 5555;
@@ -87,6 +89,71 @@ const jwtSecret = process.env.JWT_SECRET;
 app.use(bodyParser.json());
 app.use(cors());
 
+// ==== Authentication and authorization middleware ====
+async function requireAuth(req, res, next) {
+  const match = /^Bearer ([^\s]+)$/i.exec(req.get("Authorization") || "");
+  if (!match) {
+    return res.status(401).json({ error: "Authentication required." });
+  }
+
+  if (!jwtSecret || Buffer.byteLength(jwtSecret, "utf8") < 32) {
+    console.error("JWT_SECRET is missing or too short.");
+    return res.status(500).json({ error: "Authentication unavailable." });
+  }
+
+  let payload;
+  try {
+    const { jwtVerify } = await import("jose");
+    ({ payload } = await jwtVerify(match[1], new TextEncoder().encode(jwtSecret), {
+      algorithms: ["HS256"],
+      requiredClaims: ["exp", "UID"],
+    }));
+    if (!Number.isSafeInteger(payload.UID) || payload.UID <= 0) {
+      return res.status(401).json({ error: "Invalid session." });
+    }
+  } catch (error) {
+    return res.status(401).json({ error: "Invalid or expired session." });
+  }
+
+  try {
+    const [rows] = await db.execute(
+      "SELECT Uid, Uname, AccountState FROM Users WHERE Uid = ?",
+      [payload.UID]
+    );
+    if (rows.length !== 1 || !["user", "admin"].includes(rows[0].AccountState)) {
+      return res.status(401).json({ error: "Account unavailable." });
+    }
+    req.user = {
+      UID: rows[0].Uid,
+      username: rows[0].Uname,
+      userType: rows[0].AccountState,
+    };
+  } catch (error) {
+    console.error("Authentication database lookup failed:", error.code);
+    return res.status(500).json({ error: "Authentication unavailable." });
+  }
+  next();
+}
+
+function requireAdmin(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({ error: "Authentication required." });
+  }
+  if (req.user.userType !== "admin") {
+    return res.status(403).json({ error: "Administrator access required." });
+  }
+  next();
+}
+
+app.get("/api/auth/me", requireAuth, (req, res) => {
+  res.set("Cache-Control", "no-store").json({ user: req.user });
+});
+
+// Temporary endpoint for testing administrator authorization.
+app.get("/api/admin/check", requireAuth, requireAdmin, (req, res) => {
+  res.set("Cache-Control", "no-store").json({ message: "Administrator access granted." });
+});
+
 // ==== Paths ====
 const approvedPath = path.join(__dirname, "gallery", "approved");
 const unapprovedPath = path.join(__dirname, "gallery", "unapproved");
@@ -97,13 +164,14 @@ fs.mkdirSync(unapprovedPath, { recursive: true });
 // ==== Multer Storage ====
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, unapprovedPath),
-  filename: (req, file, cb) => cb(null, `${Date.now()}-${file.originalname}`),
+  filename: (req, file, cb) => cb(null, `${randomUUID()}${path.extname(file.originalname).toLowerCase()}`),
 });
 
 // Allow only common image mime types/extensions
 const allowedExtensions = new Set([".jpg", ".jpeg", ".png", ".webp"]);
 const upload = multer({
   storage,
+  limits: { fileSize: 100 * 1024 * 1024, files: 100, parts: 100 },
   fileFilter: (req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
     const isImageMime = file.mimetype.startsWith("image/");
@@ -320,69 +388,195 @@ app.post("/send-confirmation", (req, res) => {
   });
 });
 
-// ==== Upload Images ====
-function handleUpload(req, res) {
-  // Check if files are present
-  if (!req.files || req.files.length === 0) {
+// ==== Authenticated image uploads ====
+async function cleanupUploadedFiles(files) {
+  for (const file of files || []) {
+    try {
+      await fs.promises.unlink(file.path);
+    } catch (error) {
+      if (error.code !== "ENOENT") {
+        console.error("Upload cleanup failed:", error.code);
+      }
+    }
+  }
+}
+
+async function handleUpload(req, res) {
+  const files = req.files || [];
+  if (!files.length) {
     return res.status(400).json({ error: "No files uploaded" });
   }
-
-  // Check total size
-  const totalSize = req.files.reduce((sum, file) => sum + file.size, 0);
+  const totalSize = files.reduce((sum, file) => sum + file.size, 0);
   if (totalSize > 100 * 1024 * 1024) {
-    // 100 MB
+    await cleanupUploadedFiles(files);
     return res.status(400).json({ error: "Total upload exceeds 100MB limit" });
   }
 
-  // Collect uploaded files
-  const uploadedFiles = req.files.map((file) => file.filename);
-  console.log(
-    `Uploaded ${uploadedFiles.length} image(s) to unapproved folder.`,
-  );
-
-  res.status(200).json({
-    message: `Successfully uploaded ${uploadedFiles.length} image(s)! They will be visible for everyone once verified by site administrators.`,
-    files: uploadedFiles,
+  let connection;
+  let committing = false;
+  try {
+    connection = await db.getConnection();
+    await connection.beginTransaction();
+    for (const file of files) {
+      await connection.execute(
+        "INSERT INTO Images (Uid, Status, Filename) VALUES (?, ?, ?)",
+        [req.user.UID, "pending", file.filename]
+      );
+    }
+    committing = true;
+    await connection.commit();
+  } catch (error) {
+    let rolledBack = !connection;
+    if (connection) {
+      try {
+        await connection.rollback();
+        rolledBack = true;
+      } catch (rollbackError) {
+        console.error("Upload rollback failed:", rollbackError.code);
+        connection.destroy();
+        connection = null;
+      }
+    }
+    // A failed commit may have succeeded remotely; preserve files for reconciliation.
+    if (!committing && rolledBack) await cleanupUploadedFiles(files);
+    console.error("Image registration failed:", error.code);
+    return res.status(500).json({ error: "Image submission could not be confirmed." });
+  } finally {
+    if (connection) connection.release();
+  }
+  return res.status(200).json({
+    message: `Successfully uploaded ${files.length} image(s)! They will be visible for everyone once verified by site administrators.`,
+    files: files.map((file) => file.filename),
   });
 }
 
-// New RESTful upload endpoint (preferred)
-app.post(
-  "/api/gallery/uploads",
-  (req, res, next) => {
-    if (!checkRateLimit(req, res)) return;
+function parseImageUpload(req, res, next) {
+  upload.array("images")(req, res, async (error) => {
+    if (error) {
+      await cleanupUploadedFiles(req.files);
+      return res.status(400).json({ error: "Invalid image upload or upload limit exceeded." });
+    }
     next();
-  },
-  upload.array("images"),
-  (req, res) => handleUpload(req, res),
-);
-
-// Back-compat legacy endpoint
-app.post(
-  "/upload-image",
-  (req, res, next) => {
-    if (!checkRateLimit(req, res)) return;
-    next();
-  },
-  upload.array("images"),
-  (req, res) => handleUpload(req, res),
-);
-
-/**
- * Returns list of verified images urls
- */
-app.get("/api/gallery/approved", (req, res) => {
-  fs.readdir(approvedPath, (err, files) => {
-    if (err)
-      return res.status(500).json({ error: "Could not read verified images" });
-
-    const imageFiles = files.filter((f) =>
-      allowedExtensions.has(path.extname(f).toLowerCase()),
-    );
-    // Use /api/gallery/approved/ prefix so images are accessible through the API proxy
-    const urls = imageFiles.map((fname) => `/api/gallery/approved/${fname}`);
-    res.json({ images: urls });
   });
+}
+
+// Both routes require authentication before Multer writes files.
+app.post(
+  ["/api/gallery/uploads", "/upload-image"],
+  requireAuth,
+  (req, res, next) => {
+    if (!checkRateLimit(req, res)) return;
+    next();
+  },
+  parseImageUpload,
+  handleUpload
+);
+
+// ==== Administrator image moderation ====
+// Only filenames generated by the authenticated upload handler are eligible.
+function moderationFilename(name) {
+  return typeof name === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|jpeg|png|webp)$/i.test(name);
+}
+async function localPendingFile(name) {
+  if (!moderationFilename(name)) return false;
+  try { return (await fs.promises.lstat(path.join(unapprovedPath, name))).isFile(); }
+  catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+}
+function moderationId(req) {
+  return /^\d+$/.test(req.params.id) && Number.isSafeInteger(Number(req.params.id)) && Number(req.params.id) > 0 ? Number(req.params.id) : null;
+}
+app.get('/api/admin/images/pending', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const [rows] = await db.execute(`SELECT i.Iid AS id, i.Filename AS filename, u.Uname AS username, i.UploadDate AS uploadDate
+      FROM Images i JOIN Users u ON i.Uid = u.Uid WHERE i.Status = ? ORDER BY i.UploadDate, i.Iid`, ['pending']);
+    const images = [];
+    let unavailableCount = 0;
+    for (const row of rows) {
+      if (await localPendingFile(row.filename)) images.push({ ...row, imageUrl: `/api/admin/images/${row.id}/preview` });
+      else unavailableCount++;
+    }
+    res.set('Cache-Control', 'no-store').json({ images, unavailableCount });
+  } catch (error) {
+    console.error('Pending images lookup failed:', error.code);
+    res.status(500).json({ error: 'Could not retrieve pending images.' });
+  }
+});
+app.get('/api/admin/images/:id/preview', requireAuth, requireAdmin, async (req, res) => {
+  const id = moderationId(req);
+  if (!id) return res.status(400).json({ error: 'Invalid image ID.' });
+  try {
+    const [rows] = await db.execute('SELECT Filename FROM Images WHERE Iid = ? AND Status = ?', [id, 'pending']);
+    if (!rows.length || !await localPendingFile(rows[0].Filename)) return res.status(404).json({ error: 'Pending image unavailable.' });
+    res.set('Cache-Control', 'no-store').set('X-Content-Type-Options', 'nosniff');
+    res.sendFile(path.join(unapprovedPath, rows[0].Filename), error => {
+      if (error && !res.headersSent) res.status(error.status === 404 ? 404 : 500).json({ error: 'Image unavailable.' });
+      else if (error) res.destroy();
+    });
+  } catch (error) { res.status(500).json({ error: 'Could not retrieve image.' }); }
+});
+async function moderateImage(req, res, approve) {
+  const id = moderationId(req);
+  if (!id) return res.status(400).json({ error: 'Invalid image ID.' });
+  let connection, source, destination, moved = false, committing = false, committed = false;
+  try {
+    connection = await db.getConnection();
+    await connection.beginTransaction();
+    const [rows] = await connection.execute('SELECT Filename, Status FROM Images WHERE Iid = ? FOR UPDATE', [id]);
+    if (!rows.length || rows[0].Status !== 'pending' || !await localPendingFile(rows[0].Filename)) {
+      await connection.rollback();
+      return res.status(409).json({ error: 'Image is no longer pending or is unavailable on this server.' });
+    }
+    source = path.join(unapprovedPath, rows[0].Filename);
+    // Stage rejection privately until the database commit succeeds.
+    destination = approve ? path.join(approvedPath, rows[0].Filename) : path.join(unapprovedPath, `.rejected-${randomUUID()}.tmp`);
+    // Exclusive hard link avoids overwriting an existing file.
+    await fs.promises.link(source, destination);
+    moved = true;
+    await connection.execute('UPDATE Images SET Status = ? WHERE Iid = ?', [approve ? 'approved' : 'rejected', id]);
+    committing = true;
+    await connection.commit();
+    committed = true;
+    await fs.promises.unlink(source);
+    if (!approve) await fs.promises.unlink(destination);
+    return res.json({ message: approve ? 'Image approved successfully.' : 'Image rejected successfully.' });
+  } catch (error) {
+    let rolledBack = false;
+    if (connection && !committed) {
+      try { await connection.rollback(); rolledBack = true; }
+      catch (rollbackError) { connection.destroy(); connection = null; }
+    }
+    if (moved && !committing && rolledBack) {
+      try { await fs.promises.unlink(destination); } catch (cleanupError) { console.error('Moderation cleanup failed:', cleanupError.code); }
+    }
+    console.error('Moderation failed:', id, error.code);
+    return res.status(500).json({ error: 'Moderation could not be fully confirmed. Refresh before retrying.' });
+  } finally { if (connection) connection.release(); }
+}
+app.post('/api/admin/images/:id/approve', requireAuth, requireAdmin, (req, res) => moderateImage(req, res, true));
+app.post('/api/admin/images/:id/reject', requireAuth, requireAdmin, (req, res) => moderateImage(req, res, false));
+
+// Return approved image URLs and public uploader usernames.
+app.get("/api/gallery/approved", async (req, res) => {
+  try {
+    const files = await fs.promises.readdir(approvedPath, { withFileTypes: true });
+    const [rows] = await db.execute(
+      `SELECT i.Filename AS filename, i.Status AS status, u.Uname AS username
+       FROM Images i LEFT JOIN Users u ON i.Uid = u.Uid
+       WHERE i.Filename IS NOT NULL`
+    );
+    const records = new Map(rows.map(row => [row.filename, row]));
+    const images = files
+      .filter(file => file.isFile() && allowedExtensions.has(path.extname(file.name).toLowerCase()))
+      .filter(file => !records.has(file.name) || records.get(file.name).status === "approved")
+      .map(file => ({
+        imageUrl: `/api/gallery/approved/${encodeURIComponent(file.name)}`,
+        username: records.get(file.name)?.username ?? null,
+      }));
+    res.set("Cache-Control", "no-store").json({ images });
+  } catch (error) {
+    console.error("Approved gallery lookup failed:", error.code);
+    res.status(500).json({ error: "Could not retrieve verified images." });
+  }
 });
 
 // ==== Serve verified images as static files through API endpoint ====

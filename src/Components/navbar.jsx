@@ -1,4 +1,4 @@
-﻿
+
 /**
  * @file Navbar.jsx
  * @description A React functional component that serves as the navigation
@@ -28,7 +28,7 @@ import {
 } from "react-router-dom";
 import { FaSquareInstagram } from "react-icons/fa6";
 import Weather from "./Weather";
-import { isAdmin, getCurrentUser } from "../utils/auth";
+import { getCurrentUser } from "../utils/auth";
 
 const NAV_ITEMS = [
   { to: "/", label: "Home" },
@@ -47,8 +47,9 @@ export default function Navbar() {
     return localStorage.getItem("theme") === "dark";
   });
 
-  // Administrator navigation state
-  const [admin, setAdmin] = useState(() => isAdmin());
+  // Current session and derived administrator status
+  const [currentUser, setCurrentUser] = useState(() => getCurrentUser());
+  const admin = currentUser?.userType === "admin";
 
   useEffect(() => {
     let expirationTimer;
@@ -57,7 +58,7 @@ export default function Navbar() {
       window.clearTimeout(expirationTimer);
 
       const user = getCurrentUser();
-      setAdmin(user?.userType === "admin");
+      setCurrentUser(user);
 
       if (user) {
         const remainingTime = user.exp * 1000 - Date.now();
@@ -265,39 +266,58 @@ export default function Navbar() {
             </span>
           </button>
 
-          {/* Login Icon */}
-          <div className="relative">
-            <Link
-              to="/login"
-              aria-label="Log in"
-              className="group flex items-center justify-center w-10 h-10 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+          {/* Account controls */}
+          {currentUser ? (
+            <div
+              data-cy="signed-in-user"
+              className="flex items-center gap-2 min-w-0 text-[#1e1326] dark:text-[#f0E68C]"
+              title={`Signed in as ${currentUser.username}`}
             >
-              <FaUser
-                size={20}
-                className="text-[#1e1326] dark:text-[#f0E68C] group-hover:scale-110 transition-transform"
-              />
-              <span className="absolute top-full mt-2 left-1/2 -translate-x-1/2 text-xs text-white bg-black dark:bg-gray-900 px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none z-20 whitespace-nowrap">
-                Log In
+              <FaUser size={20} className="shrink-0" aria-hidden="true" />
+              <span className="flex flex-col min-w-0">
+                <span className="text-xs leading-tight">Signed in as</span>
+                <span className="text-sm font-semibold truncate max-w-[80px] xl:max-w-[140px]">
+                  {currentUser.username}
+                </span>
               </span>
-            </Link>
-          </div>
+            </div>
+          ) : (
+            <>
+              {/* Login Icon */}
+              <div className="relative">
+                <Link
+                  to="/login"
+                  aria-label="Log in"
+                  className="group flex items-center justify-center w-10 h-10 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  <FaUser
+                    size={20}
+                    className="text-[#1e1326] dark:text-[#f0E68C] group-hover:scale-110 transition-transform"
+                  />
+                  <span className="absolute top-full mt-2 left-1/2 -translate-x-1/2 text-xs text-white bg-black dark:bg-gray-900 px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none z-20 whitespace-nowrap">
+                    Log In
+                  </span>
+                </Link>
+              </div>
 
-          {/* Signup Icon */}
-          <div className="relative">
-            <Link
-              to="/signup"
-              aria-label="Sign up"
-              className="group flex items-center justify-center w-10 h-10 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
-            >
-              <FaUserPlus
-                size={20}
-                className="text-[#1e1326] dark:text-[#f0E68C] group-hover:scale-110 transition-transform"
-              />
-              <span className="absolute top-full mt-2 right-0 text-xs text-white bg-black dark:bg-gray-900 px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none z-20 whitespace-nowrap">
-                Sign Up
-              </span>
-            </Link>
-          </div>
+              {/* Signup Icon */}
+              <div className="relative">
+                <Link
+                  to="/signup"
+                  aria-label="Sign up"
+                  className="group flex items-center justify-center w-10 h-10 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  <FaUserPlus
+                    size={20}
+                    className="text-[#1e1326] dark:text-[#f0E68C] group-hover:scale-110 transition-transform"
+                  />
+                  <span className="absolute top-full mt-2 right-0 text-xs text-white bg-black dark:bg-gray-900 px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none z-20 whitespace-nowrap">
+                    Sign Up
+                  </span>
+                </Link>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Mobile View: Hamburger Menu */}
