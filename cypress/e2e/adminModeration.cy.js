@@ -1,4 +1,3 @@
-
 /**
  * @file adminModeration.cy.js
  * @description Cypress end-to-end tests for administrator access
@@ -48,53 +47,41 @@ describe("Administrator Access Control", () => {
     }).as("getPendingImages");
 
     // Simulate image preview responses.
-    cy.intercept(
-      "GET",
-      /\/api\/admin\/images\/\d+\/preview$/,
-      {
-        statusCode: 200,
-        headers: {
-          "content-type": "image/png",
-        },
-        fixture: "moderation-preview.png,null",
+    cy.intercept("GET", /\/api\/admin\/images\/\d+\/preview$/, {
+      statusCode: 200,
+      headers: {
+        "content-type": "image/png",
       },
-    ).as("getImagePreview");
+      fixture: "moderation-preview.png,null",
+    }).as("getImagePreview");
 
     // Simulate successful image approval.
-    cy.intercept(
-      "POST",
-      /\/api\/admin\/images\/\d+\/approve$/,
-      (req) => {
-        const id = Number(req.url.split("/").at(-2));
+    cy.intercept("POST", /\/api\/admin\/images\/\d+\/approve$/, (req) => {
+      const id = Number(req.url.split("/").at(-2));
 
-        images = images.filter((image) => image.id !== id);
+      images = images.filter((image) => image.id !== id);
 
-        req.reply({
-          statusCode: 200,
-          body: {
-            message: "Image approved successfully.",
-          },
-        });
-      },
-    ).as("approveImage");
+      req.reply({
+        statusCode: 200,
+        body: {
+          message: "Image approved successfully.",
+        },
+      });
+    }).as("approveImage");
 
     // Simulate successful image rejection.
-    cy.intercept(
-      "POST",
-      /\/api\/admin\/images\/\d+\/reject$/,
-      (req) => {
-        const id = Number(req.url.split("/").at(-2));
+    cy.intercept("POST", /\/api\/admin\/images\/\d+\/reject$/, (req) => {
+      const id = Number(req.url.split("/").at(-2));
 
-        images = images.filter((image) => image.id !== id);
+      images = images.filter((image) => image.id !== id);
 
-        req.reply({
-          statusCode: 200,
-          body: {
-            message: "Image rejected successfully.",
-          },
-        });
-      },
-    ).as("rejectImage");
+      req.reply({
+        statusCode: 200,
+        body: {
+          message: "Image rejected successfully.",
+        },
+      });
+    }).as("rejectImage");
   });
 
   function createTestToken(userType, expired = false) {
@@ -142,16 +129,20 @@ describe("Administrator Access Control", () => {
   it("hides the moderation link from unauthenticated users", () => {
     visitAs("/", null);
 
-    cy.contains("nav span", "Image Moderation")
-      .should("not.exist");
+    cy.get('[data-cy="signed-in-user"]').should("not.exist");
+
+    cy.get('[data-cy="image-moderation-link"]').should("not.exist");
   });
 
   // Test 2: Regular user navigation.
   it("hides the moderation link from regular users", () => {
     visitAs("/", "user");
 
-    cy.contains("nav span", "Image Moderation")
-      .should("not.exist");
+    cy.get('[data-cy="signed-in-user"]').should("be.visible").click();
+
+    cy.get('[data-cy="account-dropdown"]').should("be.visible");
+
+    cy.get('[data-cy="image-moderation-link"]').should("not.exist");
   });
 
   // Test 3: Administrator navigation.
@@ -160,8 +151,11 @@ describe("Administrator Access Control", () => {
 
     visitAs("/", "admin");
 
-    cy.contains("nav span", "Image Moderation")
-      .should("be.visible");
+    cy.get('[data-cy="signed-in-user"]').should("be.visible").click();
+
+    cy.get('[data-cy="account-dropdown"]').should("be.visible");
+
+    cy.get('[data-cy="image-moderation-link"]').should("be.visible");
   });
 
   // Test 4: Navigation to the moderation page.
@@ -170,20 +164,17 @@ describe("Administrator Access Control", () => {
 
     visitAs("/", "admin");
 
-    cy.contains("nav span", "Image Moderation")
-      .should("be.visible")
-      .click();
+    cy.get('[data-cy="signed-in-user"]').should("be.visible").click();
 
-    cy.location("pathname")
-      .should("eq", "/admin/moderation");
+    cy.get('[data-cy="image-moderation-link"]').should("be.visible").click();
 
-    cy.contains("h1", "Image Moderation")
-      .should("be.visible");
+    cy.location("pathname").should("eq", "/admin/moderation");
+
+    cy.contains("h1", "Image Moderation").should("be.visible");
 
     cy.wait("@getPendingImages");
 
-    cy.get('[data-cy="pending-image-card"]')
-      .should("have.length", 3);
+    cy.get('[data-cy="pending-image-card"]').should("have.length", 3);
   });
 
   // Test 5: Unauthenticated direct access.
@@ -192,11 +183,9 @@ describe("Administrator Access Control", () => {
 
     cy.location("pathname").should("eq", "/");
 
-    cy.contains("h1", "Image Moderation")
-      .should("not.exist");
+    cy.contains("h1", "Image Moderation").should("not.exist");
 
-    cy.get("@getPendingImages.all")
-      .should("have.length", 0);
+    cy.get("@getPendingImages.all").should("have.length", 0);
   });
 
   // Test 6: Regular user direct access.
@@ -205,35 +194,29 @@ describe("Administrator Access Control", () => {
 
     cy.location("pathname").should("eq", "/");
 
-    cy.contains("h1", "Image Moderation")
-      .should("not.exist");
+    cy.contains("h1", "Image Moderation").should("not.exist");
 
-    cy.get("@getPendingImages.all")
-      .should("have.length", 0);
+    cy.get("@getPendingImages.all").should("have.length", 0);
   });
 
   // Test 7: Administrator direct access.
   it("allows administrators to access the page directly", () => {
     visitAs("/admin/moderation", "admin");
 
-    cy.location("pathname")
-      .should("eq", "/admin/moderation");
+    cy.location("pathname").should("eq", "/admin/moderation");
 
-    cy.contains("h1", "Image Moderation")
-      .should("be.visible");
+    cy.contains("h1", "Image Moderation").should("be.visible");
 
     cy.wait("@getPendingImages");
 
-    cy.get('[data-cy="pending-image-card"]')
-      .should("have.length", 3);
+    cy.get('[data-cy="pending-image-card"]').should("have.length", 3);
   });
 
   // Test 8: Loss of authentication.
   it("removes administrator access when authentication is lost", () => {
     visitAs("/admin/moderation", "admin");
 
-    cy.contains("h1", "Image Moderation")
-      .should("be.visible");
+    cy.contains("h1", "Image Moderation").should("be.visible");
 
     cy.wait("@getPendingImages");
 
@@ -245,11 +228,11 @@ describe("Administrator Access Control", () => {
 
     cy.location("pathname").should("eq", "/");
 
-    cy.contains("h1", "Image Moderation")
-      .should("not.exist");
+    cy.contains("h1", "Image Moderation").should("not.exist");
 
-    cy.contains("nav span", "Image Moderation")
-      .should("not.exist");
+    cy.get('[data-cy="signed-in-user"]').should("not.exist");
+
+    cy.get('[data-cy="image-moderation-link"]').should("not.exist");
   });
 
   // Test 9: Expired authentication.
@@ -258,14 +241,13 @@ describe("Administrator Access Control", () => {
 
     cy.location("pathname").should("eq", "/");
 
-    cy.contains("h1", "Image Moderation")
-      .should("not.exist");
+    cy.contains("h1", "Image Moderation").should("not.exist");
 
-    cy.contains("nav span", "Image Moderation")
-      .should("not.exist");
+    cy.get('[data-cy="signed-in-user"]').should("not.exist");
 
-    cy.get("@getPendingImages.all")
-      .should("have.length", 0);
+    cy.get('[data-cy="image-moderation-link"]').should("not.exist");
+
+    cy.get("@getPendingImages.all").should("have.length", 0);
   });
 
   // Test 10: Signed-in administrator username.
@@ -312,21 +294,18 @@ describe("Administrator Access Control", () => {
       });
 
     cy.wait("@approveImage").then((interception) => {
-      expect(interception.request.url)
-        .to.include("/api/admin/images/1/approve");
+      expect(interception.request.url).to.include(
+        "/api/admin/images/1/approve",
+      );
 
-      expect(interception.response.statusCode)
-        .to.equal(200);
+      expect(interception.response.statusCode).to.equal(200);
 
-      expect(interception.request.headers.authorization)
-        .to.match(/^Bearer .+/);
+      expect(interception.request.headers.authorization).to.match(/^Bearer .+/);
     });
 
-    cy.get('[data-cy="pending-image-card"]')
-      .should("have.length", 2);
+    cy.get('[data-cy="pending-image-card"]').should("have.length", 2);
 
-    cy.contains("h2", "Pending Images (2)")
-      .should("be.visible");
+    cy.contains("h2", "Pending Images (2)").should("be.visible");
 
     cy.get('[role="status"]')
       .filter(":visible")
@@ -351,23 +330,18 @@ describe("Administrator Access Control", () => {
     cy.get('[data-cy="confirm-rejection"]').click();
 
     cy.wait("@rejectImage").then((interception) => {
-      expect(interception.request.url)
-        .to.include("/api/admin/images/1/reject");
+      expect(interception.request.url).to.include("/api/admin/images/1/reject");
 
-      expect(interception.response.statusCode)
-        .to.equal(200);
+      expect(interception.response.statusCode).to.equal(200);
 
-      expect(interception.request.headers.authorization)
-        .to.match(/^Bearer .+/);
+      expect(interception.request.headers.authorization).to.match(/^Bearer .+/);
     });
 
     cy.get('[role="dialog"]').should("not.exist");
 
-    cy.get('[data-cy="pending-image-card"]')
-      .should("have.length", 2);
+    cy.get('[data-cy="pending-image-card"]').should("have.length", 2);
 
-    cy.contains("h2", "Pending Images (2)")
-      .should("be.visible");
+    cy.contains("h2", "Pending Images (2)").should("be.visible");
 
     cy.get('[role="status"]')
       .filter(":visible")

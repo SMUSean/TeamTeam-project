@@ -1,4 +1,3 @@
-
 /**
  * @file Navbar.jsx
  * @description A React functional component that serves as the navigation
@@ -10,7 +9,7 @@
  *
  * @author Raish Raj Joshi, Tania Terence, Freddy Rideout, Lee Jonah, Ashesh Pahari
  */
-import { useRef, useState, useEffect, useCallback, useMemo } from "react";
+import { useRef, useState, useEffect, useCallback } from "react";
 import {
   FaBars,
   FaTimes,
@@ -20,13 +19,10 @@ import {
   FaSignOutAlt,
   FaFacebook,
   FaYoutube,
+  FaChevronDown,
 } from "react-icons/fa";
 import { BsSunFill } from "react-icons/bs";
-import {
-  Link,
-  useLocation,
-  useNavigate,
-} from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { FaSquareInstagram } from "react-icons/fa6";
 import Weather from "./Weather";
 import { getCurrentUser } from "../utils/auth";
@@ -51,8 +47,11 @@ export default function Navbar() {
   // Current session and derived administrator status
   const [currentUser, setCurrentUser] = useState(() => getCurrentUser());
   const admin = currentUser?.userType === "admin";
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef(null);
 
   const handleLogout = () => {
+    setAccountMenuOpen(false);
     window.sessionStorage.removeItem("token");
     window.dispatchEvent(new Event("authChanged"));
   };
@@ -71,7 +70,7 @@ export default function Navbar() {
 
         expirationTimer = window.setTimeout(
           updateAuth,
-          Math.max(0, remainingTime)
+          Math.max(0, remainingTime),
         );
       }
     }
@@ -88,17 +87,8 @@ export default function Navbar() {
     };
   }, []);
 
-  // Include moderation only for administrators
-  const navItems = useMemo(() => {
-    if (admin) {
-      return [
-        ...NAV_ITEMS,
-        { to: "/admin/moderation", label: "Image Moderation" },
-      ];
-    }
-
-    return NAV_ITEMS;
-  }, [admin]);
+  // Main navigation contains public pages only.
+  const navItems = NAV_ITEMS;
 
   const navRef = useRef(null);
   const itemRefs = useRef({});
@@ -110,6 +100,37 @@ export default function Navbar() {
 
   const location = useLocation();
   const navigate = useNavigate();
+  // Close the account dropdown when clicking outside it
+  // or pressing Escape.
+  useEffect(() => {
+    function handleOutsideClick(event) {
+      if (
+        accountMenuRef.current &&
+        !accountMenuRef.current.contains(event.target)
+      ) {
+        setAccountMenuOpen(false);
+      }
+    }
+
+    function handleKeyDown(event) {
+      if (event.key === "Escape") {
+        setAccountMenuOpen(false);
+      }
+    }
+
+    document.addEventListener("pointerdown", handleOutsideClick);
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("pointerdown", handleOutsideClick);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
+
+  // Close the dropdown when navigating or changing accounts.
+  useEffect(() => {
+    setAccountMenuOpen(false);
+  }, [location.pathname, currentUser?.UID]);
 
   const [coords, setCoords] = useState({
     lat: null,
@@ -137,7 +158,7 @@ export default function Navbar() {
   const updatePillPosition = useCallback(() => {
     const currentPath = location.pathname.toLowerCase();
     const matchedItem = navItems.find(
-      (item) => item.to.toLowerCase() === currentPath
+      (item) => item.to.toLowerCase() === currentPath,
     );
     const activeEl = matchedItem ? itemRefs.current[matchedItem.to] : null;
 
@@ -274,29 +295,89 @@ export default function Navbar() {
 
           {/* Account controls */}
           {currentUser ? (
-            <>
-              <div
+            <div ref={accountMenuRef} className="relative">
+              {/* Account dropdown toggle */}
+              <button
+                type="button"
                 data-cy="signed-in-user"
-                className="flex items-center gap-2 min-w-0 text-[#1e1326] dark:text-[#f0E68C]"
+                aria-label="Account options"
+                aria-expanded={accountMenuOpen}
+                aria-controls="account-dropdown"
                 title={`Signed in as ${currentUser.username}`}
+                onClick={() => setAccountMenuOpen((previous) => !previous)}
+                className="flex items-center gap-2 min-w-0 rounded-lg px-2 py-2 text-[#1e1326] dark:text-[#f0E68C] hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
               >
                 <FaUser size={20} className="shrink-0" aria-hidden="true" />
-                <span className="flex flex-col min-w-0">
+
+                <span className="flex flex-col min-w-0 text-left">
                   <span className="text-xs leading-tight">Signed in as</span>
+
                   <span className="text-sm font-semibold truncate max-w-[80px] xl:max-w-[140px]">
                     {currentUser.username}
                   </span>
                 </span>
-              </div>
-              <button
-                type="button"
-                aria-label="Logout"
-                onClick={handleLogout}
-                className="group flex items-center justify-center w-10 h-10 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
-              >
-                <FaSignOutAlt size={20} className="text-[#1e1326] dark:text-[#f0E68C] group-hover:scale-110 transition-transform" />
+
+                <FaChevronDown
+                  size={12}
+                  aria-hidden="true"
+                  className={`shrink-0 transition-transform duration-200 ${
+                    accountMenuOpen ? "rotate-180" : ""
+                  }`}
+                />
               </button>
-            </>
+
+              {/* Account dropdown */}
+              {accountMenuOpen && (
+                <div
+                  id="account-dropdown"
+                  data-cy="account-dropdown"
+                  className="absolute left-0 sm:left-auto sm:right-0 top-full mt-2 w-56 rounded-lg border border-light-border dark:border-dark-border bg-light-background dark:bg-gray-800 text-light-text dark:text-dark-text shadow-lg z-[100] overflow-hidden"
+                >
+                  {/* Account information */}
+                  <div className="px-4 py-3 border-b border-light-border dark:border-dark-border">
+                    <p className="text-xs opacity-70">Signed in as</p>
+
+                    <p className="font-semibold break-all">
+                      {currentUser.username}
+                    </p>
+                  </div>
+
+                  {/* Personal submissions */}
+                  <Link
+                    to="/my-submissions"
+                    data-cy="my-submissions-link"
+                    onClick={() => setAccountMenuOpen(false)}
+                    className="block w-full px-4 py-3 text-sm font-medium hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+                  >
+                    My Submissions
+                  </Link>
+
+                  {/* Administrator moderation */}
+                  {admin && (
+                    <Link
+                      to="/admin/moderation"
+                      data-cy="image-moderation-link"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="block w-full px-4 py-3 text-sm font-medium hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+                    >
+                      Image Moderation
+                    </Link>
+                  )}
+
+                  {/* Logout */}
+                  <button
+                    type="button"
+                    aria-label="Logout"
+                    data-cy="account-logout"
+                    onClick={handleLogout}
+                    className="flex items-center gap-3 w-full px-4 py-3 text-sm font-medium text-red-700 dark:text-red-400 border-t border-light-border dark:border-dark-border hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                  >
+                    <FaSignOutAlt size={16} aria-hidden="true" />
+                    Log out
+                  </button>
+                </div>
+              )}
+            </div>
           ) : (
             <>
               {/* Login Icon */}
@@ -370,7 +451,9 @@ function Footer() {
         <p className="w-full sm:w-auto text-xs sm:text-sm">
           Head Of St Margarets Bay, NS B3Z 2C9
         </p>
-        <p className="w-full sm:w-auto text-xs opacity-80">&copy; 2026 SMU, CSCI 3428 Group27C</p>
+        <p className="w-full sm:w-auto text-xs opacity-80">
+          &copy; 2026 SMU, CSCI 3428 Group27C
+        </p>
       </div>
     </footer>
   );
