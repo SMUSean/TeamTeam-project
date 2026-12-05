@@ -1,5 +1,5 @@
 ﻿/**
- * @file SiteMap.jsx
+ * @file LocationMap.jsx
  * @description Site map page with GPS tracking, site boundaries, and POI markers.
  * This page provides a full-screen interactive map view of the conservation site,
  * displaying regions, trails, points of interest, and user location tracking.
