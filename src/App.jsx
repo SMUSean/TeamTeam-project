@@ -14,7 +14,7 @@ import NaturalBurial from "./pages/NaturalBurial";
 import Contact from "./pages/Contact";
 import Ecommerce from "./pages/Ecommerce";
 import FaunaFloraFunga from "./pages/FaunaFloraFunga";
-import SiteMap from "./pages/SiteMap.jsx";
+import LocationMap from "./pages/LocationMap.jsx";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import AdminModeration from "./pages/AdminModeration";
@@ -31,7 +31,7 @@ const ROUTE_COMPONENTS = [
   { path: "/naturalburial", Component: NaturalBurial },
   { path: "/contacts", Component: Contact },
   { path: "/ecommerce", Component: Ecommerce },
-  { path: "/sitemap", Component: SiteMap },
+  { path: "/locationmap", Component: LocationMap },
   { path: "/login", Component: Login },
   { path: "/signup", Component: Signup },
 ];
@@ -46,7 +46,7 @@ const NAV_ORDER = [
   "/naturalburial",
   "/contacts",
   "/ecommerce",
-  "/sitemap",
+  "/locationmap",
 ];
 
 // Pages pre-mounted during browser idle time
