@@ -20,6 +20,8 @@ import Signup from "./pages/Signup";
 import AdminModeration from "./pages/AdminModeration";
 import { warmAppCache } from "./utils/assetCache";
 import AdminRoute from "./Components/AdminRoute";
+import AuthenticatedRoute from "./Components/AuthenticatedRoute";
+import MySubmissions from "./pages/MySubmissions";
 
 // All routed pages kept mounted once visited so switching tabs is instantaneous
 const ROUTE_COMPONENTS = [
@@ -155,6 +157,15 @@ function App() {
               <AdminModeration />
             </div>
           </AdminRoute>
+        )}
+
+        {/* Personal submissions page for authenticated users */}
+        {currentPath === "/my-submissions" && (
+          <AuthenticatedRoute>
+            <div className={`block ${enterClass}`}>
+              <MySubmissions />
+            </div>
+          </AuthenticatedRoute>
         )}
       </main>
 
