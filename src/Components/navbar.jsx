@@ -40,7 +40,7 @@ const NAV_ITEMS = [
   { to: "/NaturalBurial", label: "Natural Burial" },
   { to: "/contacts", label: "Contact" },
   { to: "/ecommerce", label: "eCommerce" },
-  { to: "/sitemap", label: "Site Map" },
+  { to: "/LocationMap", label: "Location Map" },
 ];
 
 export default function Navbar() {
