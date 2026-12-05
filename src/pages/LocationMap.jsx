@@ -24,7 +24,7 @@ import GoogleMapView from "../Components/GoogleMapView.jsx";
  * 
  * @returns {JSX.Element} The site map page with embedded Google Map
  */
-export default function SiteMapPage() {
+export default function LocationMapPage() {
     return (
         <div style={{ 
             height: "calc(100vh - 5rem)",        // Full viewport height
