@@ -17,6 +17,7 @@ import {
   FaMoon,
   FaUser,
   FaUserPlus,
+  FaSignOutAlt,
   FaFacebook,
   FaYoutube,
 } from "react-icons/fa";
@@ -50,6 +51,12 @@ export default function Navbar() {
   // Current session and derived administrator status
   const [currentUser, setCurrentUser] = useState(() => getCurrentUser());
   const admin = currentUser?.userType === "admin";
+
+  const handleLogout = () => {
+     localStorage.removeItem("token");
+     setCurrentUser(null);
+  
+  };
 
   useEffect(() => {
     let expirationTimer;
@@ -281,6 +288,15 @@ export default function Navbar() {
                 </span>
               </span>
             </div>
+            <div className="relative">
+              <button aria-label="Logout" onClick={handleLogout}>  
+                <FaSignOutAlt 
+                  size={20}
+                    className="text-[#1e1326] dark:text-[#f0E68C] group-hover:scale-110 transition-transform"
+                  /> 
+              
+              </button>
+              </div>
           ) : (
             <>
               {/* Login Icon */}
