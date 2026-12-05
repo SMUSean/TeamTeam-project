@@ -61,8 +61,8 @@ function Login() {
   };
 
   return (
-    <div className="min-h-[75vh] flex items-center justify-center px-8 py-16 bg-light-border dark:bg-dark-background">
-      <div className="w-full max-w-md rounded-xl bg-white dark:bg-gray-800 shadow-lg p-10">
+    <div className="min-h-[75vh] flex items-center justify-center px-4 sm:px-8 py-8 sm:py-16 bg-light-border dark:bg-dark-background">
+      <div className="w-full max-w-md rounded-xl bg-white dark:bg-gray-800 shadow-lg p-5 sm:p-10">
         <h1 className="text-3xl font-bold text-center text-gray-900 dark:text-white mb-2">
           Welcome Back
         </h1>

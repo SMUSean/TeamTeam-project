@@ -131,17 +131,17 @@ function NaturalBurial() {
       {/* Full Page Background Section for Natural Burial */}
       <div
         ref={naturalBurialRef}
-        className={`bg-cover bg-center h-dvh ${isNaturalInView ? "opacity-100" : "opacity-0"}`}
+        className={`bg-cover bg-center min-h-[calc(100dvh-4rem)] md:h-dvh py-10 ${isNaturalInView ? "opacity-100" : "opacity-0"}`}
         style={{ backgroundImage: `url(${firstpic})`, transition: "opacity 0.5s ease-in-out" }} // Full-page background image for Natural Burial
       >
 
         {/* Title and Description of Natural Burial */}
-        <div className="flex flex-col h-full z-10 text-center place-items-center justify-center">
-          <h1 className="w-full text-[6vmin] font-extrabold text-shadow-lg">
+        <div className="flex flex-col min-h-[calc(100dvh-4rem)] md:h-full z-10 text-center place-items-center justify-center px-5 sm:px-8">
+          <h1 className="w-full text-3xl sm:text-5xl md:text-[6vmin] font-extrabold text-shadow-lg">
             Natural Burial
           </h1>
 
-          <p className="w-full text-[3vmin] leading-loose">
+          <p className="w-full max-w-3xl text-base sm:text-lg md:text-[3vmin] leading-relaxed sm:leading-loose">
             Natural burial is an eco-friendly approach to burial where the body
             is returned to the earth with minimal environmental impact, using
             biodegradable materials and without harmful chemicals.
@@ -168,29 +168,29 @@ function NaturalBurial() {
       {/* Burial Options Section with Full Page Background */}
       <div
         ref={burialOptionsRef}
-        className={`bg-cover bg-center w-full h-dvh ${isBurialOptionsInView ? "opacity-100" : "opacity-0"}`}
+        className={`bg-cover bg-center w-full min-h-[calc(100dvh-4rem)] md:h-dvh py-6 ${isBurialOptionsInView ? "opacity-100" : "opacity-0"}`}
         style={{ backgroundImage: `url(${burialOptionImage})`, transition: "opacity 0.5s ease-in-out" }} // Full-page background image for Burial Options
       >
 
         {/* Burial Options Header */}
-        <h2 className="text-[5vmin] w-full h-[7%] font-bold z-10 text-center">
+        <h2 className="text-3xl sm:text-4xl md:text-[5vmin] w-full h-auto md:h-[7%] font-bold z-10 text-center">
           Burial Options
         </h2>
-        <p className="text-[4vmin] w-full h-[7%] z-10 text-center">
+        <p className="text-base sm:text-lg md:text-[4vmin] w-full h-auto md:h-[7%] mt-2 px-4 z-10 text-center">
           Here are some natural burial options:
         </p>
 
-        <div className="grid grid-cols-2 grid-rows-3 w-full h-[86%] place-items-center justify-center overflow-hidden">
+        <div className="grid grid-cols-1 gap-8 w-full px-5 pt-8 pb-10 place-items-center justify-center md:grid-cols-2 md:grid-rows-3 md:h-[86%] md:gap-0 md:px-0 md:pt-0 md:pb-0 md:overflow-hidden">
           {/* Burial Option 1: Pinebox */}
-          <div className="w-full h-full col-span-1 row-span-3 text-center place-items-center z-10">
+          <div className="w-full max-w-sm h-full col-span-1 md:row-span-3 text-center place-items-center z-10">
             <img
               src={pineboxImage}
               alt="Pinebox"
-              className="w-[60%] rounded-full shadow-lg"
+              className="w-44 sm:w-52 md:w-[60%] mx-auto rounded-full shadow-lg"
             />
-            <h1 className="text-[4vmin]">Pinebox</h1>
+            <h1 className="text-2xl md:text-[4vmin] mt-3">Pinebox</h1>
 
-            <div className="text-[4vmin]">
+            <div className="text-base sm:text-lg md:text-[4vmin]">
               <p>
                 A biodegradable pine box with no <br /> non-biodegradable
                 materials.
@@ -215,15 +215,14 @@ function NaturalBurial() {
           </div>
           
           {/* Burial Option 2: Shroud */}
-          <div className="col-span-1 row-span-1 w-full h-full"></div>
-          <div className="col-span-1 w-full h-full place-items-center text-center z-10">
+          <div className="col-span-1 w-full max-w-sm h-full place-items-center text-center z-10">
             <img
               src={shroudImage}
               alt="Shroud"
-              className="w-[50%] rounded-full shadow-lg"
+              className="w-44 sm:w-52 md:w-[50%] mx-auto rounded-full shadow-lg"
             />
-            <h3 className="text-[4vmin]">Shroud</h3>
-            <p className="text-[4vmin]">
+            <h3 className="text-2xl md:text-[4vmin] mt-3">Shroud</h3>
+            <p className="text-base sm:text-lg md:text-[4vmin]">
               A simple biodegradable cloth shroud.&nbsp;
             </p>
             <button
@@ -246,24 +245,24 @@ function NaturalBurial() {
       {/* Marker Options Section with Full Page Background Image */}
       <div
         ref={markerOptionsRef}
-        className={`w-full h-dvh ${isMarkerOptionsInView ? "opacity-100" : "opacity-0"}`}
+        className={`w-full min-h-[calc(100dvh-4rem)] md:h-dvh py-6 md:py-0 ${isMarkerOptionsInView ? "opacity-100" : "opacity-0"}`}
         style={{ backgroundImage: `url(${backGmarker})`, transition: "opacity 0.5s ease-in-out" }} // Full-page background image for Marker Options
       >
         {/* Marker Options Content */}
         <div className="w-full h-full z-10">
           {/* Marker Options Header */}
-          <h1 className="h-[10%] text-[6vmin] font-bold z-10 text-center">
+          <h1 className="h-auto md:h-[10%] text-3xl sm:text-4xl md:text-[6vmin] font-bold z-10 text-center">
             Marker Options
           </h1>
-          <p className="h-[7%] text-[4vmin] z-10 text-center">
+          <p className="h-auto md:h-[7%] text-base sm:text-lg md:text-[4vmin] px-4 mt-2 z-10 text-center">
             Here are some marker options for natural burials:
           </p>
 
           {/* Options Container with Flexbox */}
-          <div className="flex flex-row w-full h-[83%] items-center justify-center gap-[2.5%]">
+          <div className="flex flex-col md:flex-row w-full h-auto md:h-[83%] items-center justify-center gap-8 md:gap-[2.5%] px-5 md:px-0 pt-8 md:pt-0">
             {/* Marker Option 1: Small Bush */}
-            <div className="flex flex-col w-[30%] h-full items-center text-center">
-              <p className="h-[15%] text-[6vmin]">
+            <div className="flex flex-col w-full max-w-sm md:w-[30%] h-full items-center text-center">
+              <p className="h-auto md:h-[15%] text-2xl md:text-[6vmin]">
                 Small Bush
               </p>
 
@@ -271,10 +270,10 @@ function NaturalBurial() {
               <img
                 src={smallBushImage}
                 alt="Small Bush"
-                className="w-full h-[55%] rounded"
+                className="w-full h-52 md:h-[55%] mt-4 object-cover rounded"
               />
 
-              <p className="h-[15%] text-[4vmin]">
+              <p className="h-auto md:h-[15%] text-base md:text-[4vmin] mt-4">
                 A small bush or shrub can be planted to mark the burial site.
               </p>
 
@@ -284,7 +283,7 @@ function NaturalBurial() {
                     " A small bush or shrub can be planted to mark the burial site."
                   )
                 }
-                className="h-[5%] bg-transparent text-blue-500 hover:text-blue-700 rounded-full shadow-lg hover:bg-light-primary transition-all duration-300"
+                className="h-auto md:h-[5%] p-2 bg-transparent text-blue-500 hover:text-blue-700 rounded-full shadow-lg hover:bg-light-primary transition-all duration-300"
                 aria-label="Read out loud"
               >
                 {speakingText ===
@@ -297,8 +296,8 @@ function NaturalBurial() {
             </div>
 
             {/* Marker Option 2: GPS Coordinate/ No Marker */}
-            <div className="flex flex-col w-[30%] h-full items-center text-center">
-              <p className="h-[15%] text-[6vmin]">
+            <div className="flex flex-col w-full max-w-sm md:w-[30%] h-full items-center text-center">
+              <p className="h-auto md:h-[15%] text-2xl md:text-[6vmin]">
                 GPS Coordinate
               </p>
 
@@ -306,10 +305,10 @@ function NaturalBurial() {
               <img
                 src={GPSImage}
                 alt="GPS Coordinate"
-                className="w-full h-[55%] rounded"
+                className="w-full h-52 md:h-[55%] mt-4 object-cover rounded"
               />
 
-              <p className="h-[15%] text-[4vmin] mt-4">
+              <p className="h-auto md:h-[15%] text-base md:text-[4vmin] mt-4">
                 Identify with GPS coordinates, rather than a physical marker.
               </p>
 
@@ -319,7 +318,7 @@ function NaturalBurial() {
                     " The burial site can be identified by GPS coordinates, without a physical marker."
                   )
                 }
-                className="h-[5%] bg-transparent text-blue-500 hover:text-blue-700 rounded-full shadow-lg hover:bg-light-primary transition-all duration-300"
+                className="h-auto md:h-[5%] p-2 bg-transparent text-blue-500 hover:text-blue-700 rounded-full shadow-lg hover:bg-light-primary transition-all duration-300"
                 aria-label="Read out loud"
               >
                 {speakingText ===
@@ -332,18 +331,18 @@ function NaturalBurial() {
             </div>
 
             {/* Marker Option 3: Biodegradable Wood Post */}
-            <div className="flex flex-col w-[30%] h-full items-center text-center">
-              <p className="h-[15%] text-[6vmin]">
+            <div className="flex flex-col w-full max-w-sm md:w-[30%] h-full items-center text-center">
+              <p className="h-auto md:h-[15%] text-2xl md:text-[6vmin]">
                 Wood Post
               </p>
 
               <img
                 src={WoodpostImage}
                 alt="Wood Post"
-                className="w-full h-[55%] rounded"
+                className="w-full h-52 md:h-[55%] mt-4 object-cover rounded"
               />
 
-              <p className="h-[15%] text-[4vmin] text-center">
+              <p className="h-auto md:h-[15%] text-base md:text-[4vmin] mt-4 text-center">
                 A small, biodegradable wood post can be used as a marker.
               </p>
 
@@ -353,7 +352,7 @@ function NaturalBurial() {
                     "A small, biodegradable wood post can be used as a marker."
                   )
                 }
-                className="h-[5%] bg-transparent text-blue-500 hover:text-blue-700 rounded-full shadow-lg hover:bg-light-primary transition-all duration-300"
+                className="h-auto md:h-[5%] p-2 bg-transparent text-blue-500 hover:text-blue-700 rounded-full shadow-lg hover:bg-light-primary transition-all duration-300"
                 aria-label="Read out loud"
               >
                 {speakingText ===

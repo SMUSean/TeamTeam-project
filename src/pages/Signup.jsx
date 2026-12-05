@@ -102,8 +102,8 @@ function Signup() {
     "w-full border border-black/15 dark:border-white/15 rounded-xl px-4 py-3 text-light-text dark:text-dark-text bg-white/80 dark:bg-gray-800/80 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-[#6D3D86]/60 dark:focus:ring-dark-highlight/60 transition-all";
 
   return (
-    <div className="min-h-[calc(100vh-5rem)] flex items-center justify-center px-6 py-12 bg-gradient-to-b from-light-border via-light-background to-light-border dark:from-gray-900 dark:via-dark-background dark:to-gray-900">
-      <div className="w-full max-w-md rounded-3xl bg-white/80 dark:bg-dark-border/90 backdrop-blur-xl shadow-2xl p-8 md:p-10 border border-black/5 dark:border-white/10">
+    <div className="min-h-[calc(100dvh-4rem)] sm:min-h-[calc(100vh-5rem)] flex items-center justify-center px-4 sm:px-6 py-8 sm:py-12 bg-gradient-to-b from-light-border via-light-background to-light-border dark:from-gray-900 dark:via-dark-background dark:to-gray-900">
+      <div className="w-full max-w-md rounded-2xl sm:rounded-3xl bg-white/80 dark:bg-dark-border/90 backdrop-blur-xl shadow-2xl p-5 sm:p-8 md:p-10 border border-black/5 dark:border-white/10">
         <h1 className="text-3xl font-extrabold text-center text-light-primary dark:text-dark-primary mb-2">
           Create an Account
         </h1>

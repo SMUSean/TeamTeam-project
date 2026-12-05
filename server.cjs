@@ -646,6 +646,10 @@ app.get("/api/gallery/approved", async (req, res) => {
 
 // ==== Serve verified images as static files through API endpoint ====
 app.use("/api/gallery/approved", express.static(approvedPath));
+// Return 404 for missing approved images instead of serving the React application.
+app.use("/api/gallery/approved", (req, res) => {
+  res.status(404).json({ error: "Approved image unavailable." });
+});
 
 // ==== Serve Frontend and catch-all for SPA ====
 const clientBuildPath = path.join(__dirname, "dist");

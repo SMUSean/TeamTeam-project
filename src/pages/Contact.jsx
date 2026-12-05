@@ -132,8 +132,8 @@ const InquiryForm = () => {
     "w-full px-4 py-2.5 rounded-xl bg-white/75 dark:bg-gray-800/75 text-light-text dark:text-dark-text placeholder:text-gray-400 dark:placeholder:text-gray-500 border transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-[#6D3D86]/60 dark:focus:ring-dark-highlight/60";
 
   return (
-    <div className="min-h-[calc(100vh-5rem)] bg-gradient-to-b from-light-border via-light-background to-light-border dark:from-gray-900 dark:via-dark-background dark:to-gray-900 py-12 px-4 sm:px-6 flex items-center justify-center">
-      <div className="max-w-2xl w-full bg-white/80 dark:bg-dark-border/90 backdrop-blur-xl rounded-3xl shadow-2xl p-8 md:p-12 border border-black/5 dark:border-white/10 text-light-text dark:text-dark-text">
+    <div className="min-h-[calc(100dvh-4rem)] sm:min-h-[calc(100vh-5rem)] bg-gradient-to-b from-light-border via-light-background to-light-border dark:from-gray-900 dark:via-dark-background dark:to-gray-900 py-8 sm:py-12 px-4 sm:px-6 flex items-center justify-center">
+      <div className="max-w-2xl w-full bg-white/80 dark:bg-dark-border/90 backdrop-blur-xl rounded-2xl sm:rounded-3xl shadow-2xl p-5 sm:p-8 md:p-12 border border-black/5 dark:border-white/10 text-light-text dark:text-dark-text">
         <div className="text-center mb-8">
           <h2 className="text-3xl md:text-4xl font-extrabold text-light-primary dark:text-dark-primary">
             Inquiry Form
