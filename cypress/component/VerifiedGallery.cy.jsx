@@ -1,4 +1,3 @@
-
 /**
  * ============================================================
  * VerifiedGallery Component Tests – Saint Margaret's Bay Area Gallery
@@ -12,13 +11,18 @@
  *  - Legacy image compatibility
  *  - Enlarged image previews
  *  - Lightbox dismissal
+ *  - Administrator image removal controls
+ *  - Removal confirmation and cancellation
+ *  - Removal callbacks and error handling
+ *  - Duplicate request prevention
+ *  - Administrator permission changes
  *
  * @author Test Suite, Lee Jonah
  * @lastupdated December 2026
  * ============================================================
  */
 
-import React from "react";
+import React, { useState } from "react";
 import VerifiedGallery from "../../src/Components/VerifiedGallery";
 import "../../src/index.css";
 
@@ -38,6 +42,10 @@ describe("VerifiedGallery Component", () => {
     },
   ];
 
+  const removeButton = '[data-cy="remove-approved-image"]';
+  const cancelButton = '[data-cy="cancel-image-removal"]';
+  const confirmButton = '[data-cy="confirm-image-removal"]';
+
   beforeEach(() => {
     // Simulate approved image responses.
     cy.intercept(
@@ -56,6 +64,12 @@ describe("VerifiedGallery Component", () => {
   function openImage(index = 0) {
     cy.get('img[alt^="Verified"]')
       .eq(index)
+      .should("be.visible")
+      .click();
+  }
+
+  function openRemovalConfirmation() {
+    cy.get(removeButton)
       .should("be.visible")
       .click();
   }
@@ -81,7 +95,7 @@ describe("VerifiedGallery Component", () => {
       .should("not.exist");
   });
 
-  // Test 3: Single image using the new metadata format.
+  // Test 3: Single image using metadata.
   it("should render single image", () => {
     const images = [galleryImages[0]];
 
@@ -96,7 +110,7 @@ describe("VerifiedGallery Component", () => {
       });
   });
 
-  // Test 4: Multiple images using the new metadata format.
+  // Test 4: Multiple images using metadata.
   it("should render multiple images in grid", () => {
     cy.mount(<VerifiedGallery images={galleryImages} />);
 
@@ -110,17 +124,29 @@ describe("VerifiedGallery Component", () => {
     });
   });
 
-  // Test 5: Approved images should not have remove buttons.
-  it("should render images without remove buttons", () => {
+  // Test 5: Non-administrators cannot access removal controls.
+  it("should render images without removal controls for non-admins", () => {
+    const onRemove = cy.stub().as("onRemove");
+
     cy.mount(
-      <VerifiedGallery images={[galleryImages[0]]} />,
+      <VerifiedGallery
+        images={[galleryImages[0]]}
+        canRemove={false}
+        onRemoveApproved={onRemove}
+      />,
     );
 
-    cy.get('button[aria-label="Remove image"]')
-      .should("not.exist");
+    cy.get(removeButton).should("not.exist");
 
-    cy.get('img[alt^="Verified"]')
-      .should("be.visible");
+    openImage();
+
+    cy.get(removeButton).should("not.exist");
+    cy.get(confirmButton).should("not.exist");
+
+    cy.get('[data-cy="image-uploader"]')
+      .should("have.text", "WoodlandUser");
+
+    cy.get("@onRemove").should("not.have.been.called");
   });
 
   // Test 6: Responsive grid layout.
@@ -165,7 +191,7 @@ describe("VerifiedGallery Component", () => {
       .and("have.text", "Unknown");
   });
 
-  // Test 9: Backwards compatibility with legacy URL arrays.
+  // Test 9: Legacy URL compatibility.
   it("should support legacy image URL strings", () => {
     const images = [
       "/api/gallery/approved/legacy-image.jpg",
@@ -202,7 +228,7 @@ describe("VerifiedGallery Component", () => {
     });
   });
 
-  // Test 11: Close the lightbox using its close button.
+  // Test 11: Close button.
   it("should close the enlarged image using the close button", () => {
     cy.mount(
       <VerifiedGallery images={[galleryImages[0]]} />,
@@ -213,7 +239,7 @@ describe("VerifiedGallery Component", () => {
     cy.get('[data-cy="image-uploader"]')
       .should("be.visible");
 
-    cy.get('button[aria-label*="close" i]')
+    cy.get('button[aria-label="Close enlarged image"]')
       .should("be.visible")
       .click();
 
@@ -224,7 +250,7 @@ describe("VerifiedGallery Component", () => {
       .should("be.visible");
   });
 
-  // Test 12: Close the lightbox using Escape.
+  // Test 12: Close using Escape.
   it("should close the enlarged image when Escape is pressed", () => {
     cy.mount(
       <VerifiedGallery images={[galleryImages[0]]} />,
@@ -242,5 +268,337 @@ describe("VerifiedGallery Component", () => {
 
     cy.get('img[alt^="Verified"]')
       .should("be.visible");
+  });
+
+  // Test 13: Administrator removal button.
+  it("should display the removal button for administrators", () => {
+    const onRemove = cy.stub().as("onRemove");
+
+    cy.mount(
+      <VerifiedGallery
+        images={galleryImages}
+        canRemove={true}
+        onRemoveApproved={onRemove}
+      />,
+    );
+
+    // Removal controls only appear inside the lightbox.
+    cy.get(removeButton).should("not.exist");
+
+    openImage();
+
+    cy.get(removeButton)
+      .should("be.visible")
+      .and("have.text", "Remove Image")
+      .and("not.be.disabled");
+  });
+
+  // Test 14: Confirmation prompt.
+  it("should display a confirmation prompt before removal", () => {
+    const onRemove = cy.stub().as("onRemove");
+
+    cy.mount(
+      <VerifiedGallery
+        images={galleryImages}
+        canRemove={true}
+        onRemoveApproved={onRemove}
+      />,
+    );
+
+    openImage();
+    openRemovalConfirmation();
+
+    cy.contains("h3", "Remove this image?")
+      .should("be.visible");
+
+    cy.contains("This action cannot be undone.")
+      .should("be.visible");
+
+    cy.get(cancelButton).should("be.visible");
+    cy.get(confirmButton).should("be.visible");
+
+    cy.get("@onRemove").should("not.have.been.called");
+  });
+
+  // Test 15: Cancel removal.
+  it("should preserve the image when removal is cancelled", () => {
+    const onRemove = cy.stub().as("onRemove");
+
+    cy.mount(
+      <VerifiedGallery
+        images={galleryImages}
+        canRemove={true}
+        onRemoveApproved={onRemove}
+      />,
+    );
+
+    openImage();
+    openRemovalConfirmation();
+
+    cy.get(cancelButton).click();
+
+    cy.get(confirmButton).should("not.exist");
+    cy.get(removeButton).should("be.visible");
+
+    cy.get('img[alt="Enlarged gallery photograph"]')
+      .should("be.visible")
+      .and("have.attr", "src", galleryImages[0].imageUrl);
+
+    cy.get('img[alt^="Verified"]')
+      .should("have.length", 3);
+
+    cy.get("@onRemove").should("not.have.been.called");
+  });
+
+  // Test 16: Escape cancels confirmation.
+  it("should cancel confirmation without closing the lightbox when Escape is pressed", () => {
+    const onRemove = cy.stub().as("onRemove");
+
+    cy.mount(
+      <VerifiedGallery
+        images={galleryImages}
+        canRemove={true}
+        onRemoveApproved={onRemove}
+      />,
+    );
+
+    openImage();
+    openRemovalConfirmation();
+
+    cy.get("body").type("{esc}");
+
+    cy.get(confirmButton).should("not.exist");
+    cy.get(removeButton).should("be.visible");
+
+    cy.get('img[alt="Enlarged gallery photograph"]')
+      .should("be.visible");
+
+    cy.get("@onRemove").should("not.have.been.called");
+
+    // A second Escape closes the lightbox.
+    cy.get("body").type("{esc}");
+
+    cy.get('[role="dialog"]').should("not.exist");
+  });
+
+  // Test 17: Successful removal.
+  it("should call the removal callback and close the lightbox after success", () => {
+    const onRemove = cy.stub()
+      .resolves()
+      .as("onRemove");
+
+    cy.mount(
+      <VerifiedGallery
+        images={galleryImages}
+        canRemove={true}
+        onRemoveApproved={onRemove}
+      />,
+    );
+
+    openImage();
+    openRemovalConfirmation();
+
+    cy.get(confirmButton).click();
+
+    cy.get("@onRemove")
+      .should("have.been.calledOnce")
+      .and("have.been.calledWithExactly", galleryImages[0].imageUrl);
+
+    cy.get('[role="dialog"]').should("not.exist");
+  });
+
+  // Test 18: Correct image passed to removal callback.
+  it("should pass the selected image URL to the removal callback", () => {
+    const onRemove = cy.stub()
+      .resolves()
+      .as("onRemove");
+
+    cy.mount(
+      <VerifiedGallery
+        images={galleryImages}
+        canRemove={true}
+        onRemoveApproved={onRemove}
+      />,
+    );
+
+    // Select the third image rather than the first.
+    openImage(2);
+
+    cy.get('[data-cy="image-uploader"]')
+      .should("have.text", "ForestWalker");
+
+    openRemovalConfirmation();
+
+    cy.get(confirmButton).click();
+
+    cy.get("@onRemove")
+      .should("have.been.calledOnce")
+      .and("have.been.calledWithExactly", galleryImages[2].imageUrl);
+  });
+
+  // Test 19: Failed removal.
+  it("should display an error and preserve the image when removal fails", () => {
+    const onRemove = cy.stub()
+      .rejects(new Error("Image removal failed."))
+      .as("onRemove");
+
+    cy.mount(
+      <VerifiedGallery
+        images={galleryImages}
+        canRemove={true}
+        onRemoveApproved={onRemove}
+      />,
+    );
+
+    openImage();
+    openRemovalConfirmation();
+
+    cy.get(confirmButton).click();
+
+    cy.get('[role="alert"]')
+      .should("be.visible")
+      .and("have.text", "Image removal failed.");
+
+    cy.get('img[alt="Enlarged gallery photograph"]')
+      .should("be.visible");
+
+    cy.get('img[alt^="Verified"]')
+      .should("have.length", 3);
+
+    cy.get(removeButton)
+      .should("be.visible")
+      .and("not.be.disabled");
+
+    cy.get("@onRemove").should("have.been.calledOnce");
+  });
+
+  // Test 20: Prevent duplicate removal requests.
+  it("should disable removal and dismissal controls while processing", () => {
+    let resolveRemoval;
+
+    const pendingRemoval = new Promise((resolve) => {
+      resolveRemoval = resolve;
+    });
+
+    const onRemove = cy.stub()
+      .returns(pendingRemoval)
+      .as("onRemove");
+
+    cy.mount(
+      <VerifiedGallery
+        images={galleryImages}
+        canRemove={true}
+        onRemoveApproved={onRemove}
+      />,
+    );
+
+    openImage();
+    openRemovalConfirmation();
+
+    cy.get(confirmButton).click();
+
+    cy.get(confirmButton)
+      .should("be.disabled")
+      .and("have.text", "Removing...");
+
+    cy.get(cancelButton).should("be.disabled");
+
+    cy.get('button[aria-label="Close enlarged image"]')
+      .should("be.disabled");
+
+    // Escape should not close an in-progress removal.
+    cy.get("body").type("{esc}");
+
+    cy.get('[role="dialog"]').should("be.visible");
+
+    cy.get("@onRemove").should("have.been.calledOnce");
+
+    // Complete the pending removal.
+    cy.then(() => {
+      resolveRemoval();
+    });
+
+    cy.get('[role="dialog"]').should("not.exist");
+
+    cy.get("@onRemove").should("have.been.calledOnce");
+  });
+
+  // Test 21: Retry after failed removal.
+  it("should allow administrators to retry after a failed removal", () => {
+    const onRemove = cy.stub().as("onRemove");
+
+    onRemove.onFirstCall()
+      .rejects(new Error("Temporary server error."));
+
+    onRemove.onSecondCall()
+      .resolves();
+
+    cy.mount(
+      <VerifiedGallery
+        images={galleryImages}
+        canRemove={true}
+        onRemoveApproved={onRemove}
+      />,
+    );
+
+    openImage();
+    openRemovalConfirmation();
+
+    cy.get(confirmButton).click();
+
+    cy.get('[role="alert"]')
+      .should("have.text", "Temporary server error.");
+
+    openRemovalConfirmation();
+
+    cy.get('[role="alert"]').should("not.exist");
+
+    cy.get(confirmButton).click();
+
+    cy.get('[role="dialog"]').should("not.exist");
+
+    cy.get("@onRemove").should("have.been.calledTwice");
+  });
+
+  // Test 22: Administrator permission loss.
+  it("should hide removal controls when administrator permissions are lost", () => {
+    const onRemove = cy.stub().as("onRemove");
+
+    let updatePermission;
+
+    function PermissionWrapper() {
+      const [canRemove, setCanRemove] = useState(true);
+
+      updatePermission = setCanRemove;
+
+      return (
+        <VerifiedGallery
+          images={galleryImages}
+          canRemove={canRemove}
+          onRemoveApproved={onRemove}
+        />
+      );
+    }
+
+    cy.mount(<PermissionWrapper />);
+
+    openImage();
+    openRemovalConfirmation();
+
+    cy.get(confirmButton).should("be.visible");
+
+    // Simulate the parent component revoking admin permissions.
+    cy.then(() => {
+      updatePermission(false);
+    });
+
+    cy.get(confirmButton).should("not.exist");
+    cy.get(cancelButton).should("not.exist");
+    cy.get(removeButton).should("not.exist");
+
+    cy.get('img[alt="Enlarged gallery photograph"]')
+      .should("be.visible");
+
+    cy.get("@onRemove").should("not.have.been.called");
   });
 });

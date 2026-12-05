@@ -555,6 +555,71 @@ async function moderateImage(req, res, approve) {
 app.post('/api/admin/images/:id/approve', requireAuth, requireAdmin, (req, res) => moderateImage(req, res, true));
 app.post('/api/admin/images/:id/reject', requireAuth, requireAdmin, (req, res) => moderateImage(req, res, false));
 
+// ==== Administrator removal of approved gallery images ====
+app.delete('/api/admin/images/approved/:filename', requireAuth, requireAdmin, async (req, res) => {
+  const filename = req.params.filename;
+  // Accept original gallery names as well as UUID-based upload names.
+  // Reject path separators, control characters and Windows special names/streams.
+  if (typeof filename !== 'string' || !filename || filename.startsWith('.') ||
+      /[\\/:*?"<>|\x00-\x1f\x7f]/.test(filename) ||
+      !allowedExtensions.has(path.extname(filename).toLowerCase())) {
+    return res.status(400).json({ error: 'Invalid image filename.' });
+  }
+
+  let connection, source, staged;
+  let moved = false, committing = false, committed = false;
+  try {
+    connection = await db.getConnection();
+    await connection.beginTransaction();
+    const [rows] = await connection.execute(
+      'SELECT Iid, Filename, Status FROM Images WHERE Filename = ? FOR UPDATE',
+      [filename]
+    );
+    if (rows.length && (rows[0].Filename !== filename || rows[0].Status !== 'approved')) {
+      await connection.rollback();
+      return res.status(409).json({ error: 'Image is no longer approved or is unavailable.' });
+    }
+
+    // Match an actual directory entry exactly, including case; exclude symlinks.
+    const entries = await fs.promises.readdir(approvedPath, { withFileTypes: true });
+    if (!entries.some(entry => entry.name === filename && entry.isFile())) {
+      await connection.rollback();
+      return res.status(404).json({ error: 'Approved image unavailable.' });
+    }
+    source = path.join(approvedPath, filename);
+    staged = path.join(unapprovedPath, `.removed-${randomUUID()}.tmp`);
+    // Move out of public storage before committing the database change.
+    await fs.promises.rename(source, staged);
+    moved = true;
+    if (rows.length) {
+      await connection.execute('UPDATE Images SET Status = ? WHERE Iid = ?', ['removed', rows[0].Iid]);
+    }
+    committing = true;
+    await connection.commit();
+    committed = true;
+    await fs.promises.unlink(staged);
+    return res.json({ message: 'Image removed successfully.' });
+  } catch (error) {
+    let rolledBack = false;
+    if (connection && !committed) {
+      try { await connection.rollback(); rolledBack = true; }
+      catch (rollbackError) { connection.destroy(); connection = null; }
+    }
+    // Restore only after a confirmed rollback before a commit was attempted.
+    // An uncertain commit leaves the staged file private for reconciliation.
+    if (moved && !committing && rolledBack) {
+      try {
+        await fs.promises.link(staged, source);
+        await fs.promises.unlink(staged);
+      } catch (restoreError) { console.error('Removal restore failed:', filename, staged, restoreError.code); }
+    }
+    console.error('Image removal failed:', filename, staged, error.code);
+    return res.status(500).json({ error: 'Image removal could not be fully confirmed. Refresh before retrying.' });
+  } finally {
+    if (connection) connection.release();
+  }
+});
+
 // Return approved image URLs and public uploader usernames.
 app.get("/api/gallery/approved", async (req, res) => {
   try {
