@@ -40,7 +40,7 @@ const NAV_ITEMS = [
   { to: "/NaturalBurial", label: "Natural Burial" },
   { to: "/contacts", label: "Contact" },
   { to: "/ecommerce", label: "eCommerce" },
-  { to: "/LocationMap", label: "Location Map" },
+  { to: "/locationmap", label: "Location Map" },
 ];
 
 export default function Navbar() {
@@ -53,9 +53,8 @@ export default function Navbar() {
   const admin = currentUser?.userType === "admin";
 
   const handleLogout = () => {
-     localStorage.removeItem("token");
-     setCurrentUser(null);
-  
+    window.sessionStorage.removeItem("token");
+    window.dispatchEvent(new Event("authChanged"));
   };
 
   useEffect(() => {
@@ -199,9 +198,9 @@ export default function Navbar() {
   return (
     <div>
       {/* Header Container */}
-      <header className="w-full flex items-center justify-between h-20 px-4 xl:px-8 bg-light-background dark:bg-gray-800 text-light-text dark:text-dark-text transition-colors duration-300 z-50">
+      <header className="w-full flex items-center justify-between h-16 sm:h-20 px-2 sm:px-4 xl:px-8 bg-light-background dark:bg-gray-800 text-light-text dark:text-dark-text transition-colors duration-300 z-50">
         {/* Weather Widget */}
-        <div className="shrink-0 text-[#1e1326] dark:text-[#f0E68C] flex items-center">
+        <div className="hidden sm:flex shrink-0 text-[#1e1326] dark:text-[#f0E68C] items-center">
           {coords.lat !== null && coords.lon !== null ? (
             <Weather lat={coords.lat} lon={coords.lon} />
           ) : (
@@ -256,7 +255,7 @@ export default function Navbar() {
         </nav>
 
         {/* Right Side Controls */}
-        <div className="shrink-0 flex items-center space-x-2.5">
+        <div className="shrink-0 flex items-center space-x-1 sm:space-x-2.5">
           {/* Dark Mode Toggle Button */}
           <button
             data-testid="darkmode-toggle"
@@ -275,28 +274,29 @@ export default function Navbar() {
 
           {/* Account controls */}
           {currentUser ? (
-            <div
-              data-cy="signed-in-user"
-              className="flex items-center gap-2 min-w-0 text-[#1e1326] dark:text-[#f0E68C]"
-              title={`Signed in as ${currentUser.username}`}
-            >
-              <FaUser size={20} className="shrink-0" aria-hidden="true" />
-              <span className="flex flex-col min-w-0">
-                <span className="text-xs leading-tight">Signed in as</span>
-                <span className="text-sm font-semibold truncate max-w-[80px] xl:max-w-[140px]">
-                  {currentUser.username}
+            <>
+              <div
+                data-cy="signed-in-user"
+                className="flex items-center gap-2 min-w-0 text-[#1e1326] dark:text-[#f0E68C]"
+                title={`Signed in as ${currentUser.username}`}
+              >
+                <FaUser size={20} className="shrink-0" aria-hidden="true" />
+                <span className="flex flex-col min-w-0">
+                  <span className="text-xs leading-tight">Signed in as</span>
+                  <span className="text-sm font-semibold truncate max-w-[80px] xl:max-w-[140px]">
+                    {currentUser.username}
+                  </span>
                 </span>
-              </span>
-            </div>
-            <div className="relative">
-              <button aria-label="Logout" onClick={handleLogout}>  
-                <FaSignOutAlt 
-                  size={20}
-                    className="text-[#1e1326] dark:text-[#f0E68C] group-hover:scale-110 transition-transform"
-                  /> 
-              
-              </button>
               </div>
+              <button
+                type="button"
+                aria-label="Logout"
+                onClick={handleLogout}
+                className="group flex items-center justify-center w-10 h-10 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <FaSignOutAlt size={20} className="text-[#1e1326] dark:text-[#f0E68C] group-hover:scale-110 transition-transform" />
+              </button>
+            </>
           ) : (
             <>
               {/* Login Icon */}
@@ -350,8 +350,8 @@ export default function Navbar() {
 
 function Footer() {
   return (
-    <footer className="w-full h-[5%] bg-light-background dark:bg-gray-800 text-light-text dark:text-dark-text transition-colors duration-300 border-light-border dark:border-dark-border">
-      <div className="flex gap-4 place-items-baseline">
+    <footer className="w-full bg-light-background dark:bg-gray-800 text-light-text dark:text-dark-text transition-colors duration-300 border-light-border dark:border-dark-border px-4 py-5">
+      <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-center gap-3 text-center sm:justify-between">
         <a href="https://www.facebook.com/StMargaretsBayStewardshipAssociation/">
           <button className="relative bg-white p-2 rounded-full hover:ring-2 hover:ring-gray-200 transition-all duration-200">
             <FaFacebook className="fill-[#1c1f26]" size={25} />
@@ -367,10 +367,10 @@ function Footer() {
             <FaYoutube className="fill-[#1c1f26]" size={25} />
           </button>
         </a>
-        <p className="flex text-[2.5vmin]">
+        <p className="w-full sm:w-auto text-xs sm:text-sm">
           Head Of St Margarets Bay, NS B3Z 2C9
         </p>
-        <p className="text-[2vmin]">&copy; 2026 SMU, CSCI 3428 Group27C</p>
+        <p className="w-full sm:w-auto text-xs opacity-80">&copy; 2026 SMU, CSCI 3428 Group27C</p>
       </div>
     </footer>
   );

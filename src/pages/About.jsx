@@ -39,9 +39,9 @@ const About = () => {
   };
 
   return (
-    <div className="snap-y snap-mandatory overflow-y-scroll h-[calc(100vh-5rem)]">
+    <div className="w-full">
       {/* About Section */}
-      <section className="relative h-[calc(100vh-5rem)] snap-start flex items-center justify-center px-6">
+      <section className="relative min-h-[100dvh] sm:min-h-[100vh] snap-start flex items-center justify-center px-4 sm:px-6 py-6 sm:py-0">
         <img
           className="absolute inset-0 object-cover h-full w-full"
           src="/fern-leaves.jpg"
@@ -49,7 +49,7 @@ const About = () => {
         />
         <div className="absolute inset-0 bg-[#2A2030]/55 dark:bg-black/70" />
 
-        <div className="relative z-10 max-w-4xl w-full text-center text-white bg-white/15 dark:bg-gray-900/75 backdrop-blur-xl rounded-3xl p-8 md:p-12 border border-white/25 shadow-2xl">
+        <div className="relative z-10 max-w-4xl w-full text-center text-white bg-white/15 dark:bg-gray-900/75 backdrop-blur-xl rounded-2xl sm:rounded-3xl p-5 sm:p-8 md:p-12 border border-white/25 shadow-2xl">
           <div className="flex items-center justify-center gap-3 mb-4">
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#f2f2b8]">
               ABOUT
@@ -66,14 +66,14 @@ const About = () => {
               )}
             </button>
           </div>
-          <p className="text-base sm:text-lg leading-relaxed font-normal text-white/95">
+          <p className="text-[15px] sm:text-lg leading-7 sm:leading-relaxed font-normal text-white/95">
             {ABOUT_TEXT}
           </p>
         </div>
       </section>
 
       {/* Vision Section */}
-      <section className="relative h-[calc(100vh-5rem)] snap-start flex items-center justify-center px-6">
+      <section className="relative min-h-[100dvh] sm:min-h-[100vh] snap-start flex items-center justify-center px-4 sm:px-6 py-6 sm:py-0">
         <img
           className="absolute inset-0 object-cover h-full w-full"
           src="/red-maple.jpg"
@@ -81,7 +81,7 @@ const About = () => {
         />
         <div className="absolute inset-0 bg-[#2A2030]/50 dark:bg-black/70" />
 
-        <div className="relative z-10 max-w-4xl w-full text-center text-white bg-white/15 dark:bg-gray-900/75 backdrop-blur-xl rounded-3xl p-8 md:p-12 border border-white/25 shadow-2xl">
+        <div className="relative z-10 max-w-4xl w-full text-center text-white bg-white/15 dark:bg-gray-900/75 backdrop-blur-xl rounded-2xl sm:rounded-3xl p-5 sm:p-8 md:p-12 border border-white/25 shadow-2xl">
           <div className="flex items-center justify-center gap-3 mb-4">
             <h1
               data-cy="vision-heading"
@@ -101,14 +101,14 @@ const About = () => {
               )}
             </button>
           </div>
-          <p className="text-base sm:text-lg leading-relaxed font-normal text-white/95">
+          <p className="text-[15px] sm:text-lg leading-7 sm:leading-relaxed font-normal text-white/95">
             {VISION_TEXT}
           </p>
         </div>
       </section>
 
       {/* Mission Section */}
-      <section className="relative h-[calc(100vh-5rem)] snap-start flex items-center justify-center px-6">
+      <section className="relative min-h-[100dvh] sm:min-h-[100vh] snap-start flex items-center justify-center px-4 sm:px-6 py-6 sm:py-0">
         <img
           className="absolute inset-0 object-cover h-full w-full"
           src="/ferns.jpg"
@@ -116,7 +116,7 @@ const About = () => {
         />
         <div className="absolute inset-0 bg-[#2A2030]/55 dark:bg-black/70" />
 
-        <div className="relative z-10 max-w-4xl w-full text-center text-white bg-white/15 dark:bg-gray-900/75 backdrop-blur-xl rounded-3xl p-8 md:p-12 border border-white/25 shadow-2xl">
+        <div className="relative z-10 max-w-4xl w-full text-center text-white bg-white/15 dark:bg-gray-900/75 backdrop-blur-xl rounded-2xl sm:rounded-3xl p-5 sm:p-8 md:p-12 border border-white/25 shadow-2xl">
           <div className="flex items-center justify-center gap-3 mb-4">
             <h1
               data-cy="mission-heading"
@@ -136,7 +136,7 @@ const About = () => {
               )}
             </button>
           </div>
-          <p className="text-base sm:text-lg leading-relaxed font-normal text-white/95">
+          <p className="text-[15px] sm:text-lg leading-7 sm:leading-relaxed font-normal text-white/95">
             {MISSION_TEXT}
           </p>
         </div>

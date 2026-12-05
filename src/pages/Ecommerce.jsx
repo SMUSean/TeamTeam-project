@@ -28,7 +28,7 @@ const products = [
 
 export default function Ecommerce() {
   return (
-    <div className="max-w-5xl mx-auto py-12 px-6 dark:text-dark-text text-light-text">
+    <div className="max-w-5xl mx-auto py-8 sm:py-12 px-4 sm:px-6 dark:text-dark-text text-light-text">
       <h1 className="text-3xl md:text-4xl font-bold mb-3 text-center">
         eCommerce: Support Local Conservation
       </h1>
