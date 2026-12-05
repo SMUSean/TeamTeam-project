@@ -18,6 +18,7 @@ export default defineConfig({
     setupNodeEvents(on, config) {
       // Track temporary image integration test accounts.
       const imageTestAccounts = new Map();
+      const legacyImageTestFiles = new Set();
 
       // Establish a database connection when required.
       async function connectToDatabase() {
@@ -334,6 +335,121 @@ export default defineConfig({
           } finally {
             await db.end();
           }
+        },
+
+        // ======================================================
+        // LEGACY IMAGE REMOVAL INTEGRATION TASKS
+        // ======================================================
+
+        async createLegacyImageTestFile() {
+          const filename = `cypress-legacy-${randomUUID()}.png`;
+
+          const db = await connectToDatabase();
+
+          try {
+            const [rows] = await db.execute(
+              "SELECT Iid FROM Images WHERE Filename = ?",
+              [filename],
+            );
+
+            if (rows.length !== 0) {
+              throw new Error(
+                "Unexpected database record for legacy test image.",
+              );
+            }
+
+            const fixturePath = path.resolve(
+              process.cwd(),
+              "cypress",
+              "fixtures",
+              "moderation-preview.png",
+            );
+
+            const destination = path.resolve(
+              process.cwd(),
+              "gallery",
+              "approved",
+              filename,
+            );
+
+            const contents = await fs.readFile(fixturePath);
+
+            // Exclusive creation prevents overwriting existing files.
+            await fs.writeFile(destination, contents, {
+              flag: "wx",
+            });
+
+            legacyImageTestFiles.add(filename);
+
+            return filename;
+          } finally {
+            await db.end();
+          }
+        },
+
+        async getLegacyImageTestState({ filename }) {
+          if (!legacyImageTestFiles.has(filename)) {
+            throw new Error("Legacy image is not tracked by this test run.");
+          }
+
+          const db = await connectToDatabase();
+
+          try {
+            const [rows] = await db.execute(
+              "SELECT Iid FROM Images WHERE Filename = ?",
+              [filename],
+            );
+
+            let exists = false;
+
+            try {
+              const stats = await fs.lstat(
+                path.resolve(process.cwd(), "gallery", "approved", filename),
+              );
+
+              exists = stats.isFile();
+            } catch (error) {
+              if (error.code !== "ENOENT") {
+                throw error;
+              }
+            }
+
+            return {
+              exists,
+              databaseRecords: rows.length,
+            };
+          } finally {
+            await db.end();
+          }
+        },
+
+        async cleanupLegacyImageTestFiles() {
+          let deletedCount = 0;
+
+          for (const filename of legacyImageTestFiles) {
+            const filenamePattern =
+              /^cypress-legacy-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.png$/i;
+
+            if (!filenamePattern.test(filename)) {
+              throw new Error("Unexpected legacy filename. Cleanup stopped.");
+            }
+
+            try {
+              await fs.unlink(
+                path.resolve(process.cwd(), "gallery", "approved", filename),
+              );
+
+              deletedCount++;
+            } catch (error) {
+              if (error.code !== "ENOENT") {
+                throw error;
+              }
+            }
+
+            legacyImageTestFiles.delete(filename);
+          }
+
+          return deletedCount;
         },
       });
 

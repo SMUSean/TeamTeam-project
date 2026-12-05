@@ -33,29 +33,6 @@ const STATIC_ASSETS = [
   "/red-maple.jpg",
 ];
 
-// Support both legacy image URLs and the new metadata format.
-function normalizeGalleryImages(images) {
-  return images
-    .map((image) => {
-      if (typeof image === "string") {
-        return {
-          imageUrl: image,
-          username: null,
-        };
-      }
-
-      if (image && typeof image.imageUrl === "string") {
-        return {
-          imageUrl: image.imageUrl,
-          username: typeof image.username === "string" ? image.username : null,
-        };
-      }
-
-      return null;
-    })
-    .filter(Boolean);
-}
-
 export function preloadAndDecodeImage(src) {
   if (!src || decodedUrls.has(src)) {
     return Promise.resolve();
@@ -80,6 +57,33 @@ export function preloadAndDecodeImage(src) {
   });
 }
 
+// Track removed images to prevent stale requests
+// from reintroducing them into the gallery cache.
+const removedUrls = new Set();
+
+// Support both legacy image URLs and metadata objects.
+function normalizeGalleryImages(images) {
+  return images
+    .map((image) => {
+      if (typeof image === "string") {
+        return {
+          imageUrl: image,
+          username: null,
+        };
+      }
+
+      if (image && typeof image.imageUrl === "string") {
+        return {
+          imageUrl: image.imageUrl,
+          username: typeof image.username === "string" ? image.username : null,
+        };
+      }
+
+      return null;
+    })
+    .filter((image) => image && !removedUrls.has(image.imageUrl));
+}
+
 export function getCachedGalleryImages() {
   try {
     const raw = sessionStorage.getItem(GALLERY_CACHE_KEY);
@@ -88,6 +92,26 @@ export function getCachedGalleryImages() {
     return Array.isArray(images) ? normalizeGalleryImages(images) : null;
   } catch {
     return null;
+  }
+}
+
+// Remove a deleted photograph from the gallery cache.
+export function removeCachedGalleryImage(imageUrl) {
+  removedUrls.add(imageUrl);
+  decodedUrls.delete(imageUrl);
+
+  try {
+    const cached = getCachedGalleryImages();
+
+    if (cached) {
+      sessionStorage.setItem(GALLERY_CACHE_KEY, JSON.stringify(cached));
+    }
+  } catch {
+    try {
+      sessionStorage.removeItem(GALLERY_CACHE_KEY);
+    } catch {
+      // Storage unavailable.
+    }
   }
 }
 
@@ -120,7 +144,7 @@ export async function fetchAndCacheGalleryImages() {
     try {
       sessionStorage.setItem(GALLERY_CACHE_KEY, JSON.stringify(images));
     } catch {
-      // Ignore storage quota errors.
+      // Storage unavailable.
     }
 
     // Preload images without delaying the updated gallery list.
@@ -130,9 +154,10 @@ export async function fetchAndCacheGalleryImages() {
   } catch (error) {
     console.error("Failed to refresh gallery images:", error);
 
-    // Retain cached images if the backend is unavailable.
+    // Retain cached images if the backend is unavailable,
+    // excluding any images removed during this session.
     if (cached) {
-      return cached;
+      return normalizeGalleryImages(cached);
     }
 
     throw error;
