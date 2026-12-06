@@ -142,8 +142,7 @@ nav a.active {
     z-index: 50;
   }
 
-  header nav > span[role="button"],
-  header nav > span {
+  header nav > .nav-link {
     width: min(20rem, 100%);
     min-height: 3.25rem;
     display: flex;
