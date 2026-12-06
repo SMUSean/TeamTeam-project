@@ -242,7 +242,7 @@ export default function Navbar() {
               width: `${pillStyle.width}px`,
               opacity: pillStyle.opacity,
             }}
-            className="hidden lg:block absolute left-0 top-1/2 h-10 rounded-lg bg-[#6D3D86] dark:bg-dark-highlight shadow-md pointer-events-none will-change-[transform,width] transition-[transform,width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            className="nav-active-indicator hidden lg:block absolute left-0 top-1/2 h-10 rounded-lg bg-[#6D3D86] dark:bg-dark-highlight shadow-md pointer-events-none will-change-[transform,width] transition-[transform,width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
           />
 
           {navItems.map(({ to, label }) => {
@@ -251,11 +251,12 @@ export default function Navbar() {
             return (
               <span
                 key={to}
+                aria-current={isActive ? "page" : undefined}
                 ref={(el) => {
                   itemRefs.current[to] = el;
                 }}
                 onClick={() => handleNavClick(to)}
-                className={`relative z-10 px-3.5 xl:px-4 py-2 text-[15px] xl:text-base font-semibold tracking-wide whitespace-nowrap rounded-lg transition-colors duration-200 select-none cursor-pointer ${
+                className={`nav-link relative z-10 px-3.5 xl:px-4 py-2 text-[15px] xl:text-base font-semibold tracking-wide whitespace-nowrap rounded-lg transition-colors duration-200 select-none cursor-pointer ${
                   isActive
                     ? "bg-[#6D3D86] dark:bg-dark-highlight lg:bg-transparent dark:lg:bg-transparent text-white"
                     : "text-[#1e1326] dark:text-[#f0E68C] hover:bg-black/10 dark:hover:bg-white/10"
