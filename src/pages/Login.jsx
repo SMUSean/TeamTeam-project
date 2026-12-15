@@ -150,7 +150,7 @@ function Login() {
           Don't have an account?{" "}
           <Link
             to="/signup"
-            data-cy=signup-link
+            data-cy="signup-link"
             className="text-green-600 font-semibold hover:underline"
           >
             Sign Up
